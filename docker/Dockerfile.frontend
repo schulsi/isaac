@@ -10,7 +10,7 @@ COPY frontend/ .
 RUN npm run build
 
 # Stage 2: Serve with nginx + TLS
-FROM nginx:1.25-alpine
+FROM nginx:1.31-alpine
 
 # Install openssl for self-signed cert generation
 RUN apk add --no-cache openssl
