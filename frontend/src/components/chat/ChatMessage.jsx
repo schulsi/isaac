@@ -84,7 +84,7 @@ function ChatMessage({ message }) {
               <strong>{taskData.title}</strong>
               {taskData.due_date && (
                 <span className="text-muted ml-2">
-                  Due: {new Date(taskData.due_date + 'T00:00:00').toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
+                  Due: {new Date(taskData.due_date + 'T00:00:00').toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })}
                   {taskData.due_time && ` at ${taskData.due_time}`}
                 </span>
               )}

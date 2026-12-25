@@ -95,7 +95,7 @@ function MemberTrainingTab({ member, onUpdate }) {
 
   const formatDate = (dateStr) => {
     if (!dateStr) return 'Never'
-    return new Date(dateStr).toLocaleDateString('en-US', {
+    return new Date(dateStr).toLocaleDateString('de-DE', {
       month: '2-digit',
       day: '2-digit',
       year: 'numeric'

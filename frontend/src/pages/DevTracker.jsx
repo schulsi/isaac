@@ -784,7 +784,7 @@ function DevTracker() {
                         <p className="text-sm mt-2" style={{ color: 'var(--color-text-secondary)' }}>{fb.description}</p>
                       )}
                       <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-                        {fb.submitted_by || 'Anonymous'} · {new Date(fb.created_at).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
+                        {fb.submitted_by || 'Anonymous'} · {new Date(fb.created_at).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })}
                       </p>
                     </div>
                   </div>
@@ -1079,7 +1079,7 @@ function DevTracker() {
                                         <div key={i} className="text-[10px] text-red-400/60">
                                           <span className="text-red-400/40">#{entry.attempt || i + 1}</span>
                                           {' '}{entry.note}
-                                          {entry.date && <span className="text-gray-500 ml-1">({new Date(entry.date).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })})</span>}
+                                          {entry.date && <span className="text-gray-500 ml-1">({new Date(entry.date).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })})</span>}
                                         </div>
                                       ))}
                                     </div>
@@ -1094,7 +1094,7 @@ function DevTracker() {
                             {item.fail_count > 0 ? 'Kicked back: ' : 'Created: '}
                             {(item.updated_at || item.created_at) ?
                               new Date(item.fail_count > 0 ? (item.updated_at || item.created_at) : item.created_at)
-                                .toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                                .toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
                               : 'N/A'}
                           </div>
                         </div>
@@ -1275,9 +1275,9 @@ function DevTracker() {
                           {/* Timestamps - show testing timestamp primarily */}
                           <div className="text-[10px] text-gray-500 mt-1">
                             Moved to testing: {item.testing_at ?
-                              new Date(item.testing_at).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                              new Date(item.testing_at).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
                               : (item.updated_at ?
-                                  new Date(item.updated_at).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                                  new Date(item.updated_at).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
                                   : 'N/A')}
                           </div>
                         </div>
@@ -1441,7 +1441,7 @@ function DevTracker() {
                         {isExpanded ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-400" />}
                         <Calendar className="w-4 h-4 text-gray-400" />
                         <span className={`font-medium ${isTodayDate ? 'text-green-400' : 'text-gray-300'}`}>
-                          {dateObj ? (isTodayDate ? 'Today' : format(dateObj, 'MM/dd/yyyy')) : 'Unknown'}
+                          {dateObj ? (isTodayDate ? 'Today' : format(dateObj, 'dd.MM.yyyy')) : 'Unknown'}
                         </span>
                         <span className="text-xs text-gray-500">({dayItems.length} items)</span>
                       </div>

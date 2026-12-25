@@ -121,7 +121,7 @@ class CalendarSyncService:
         username: str,
         password: str,
         calendar_name: str = "My Farm",
-        timezone: str = "America/New_York",
+        timezone: str = "Europe/Berlin",
     ):
         self.url = url
         self.username = username
@@ -1281,7 +1281,7 @@ async def get_calendar_service(db: AsyncSession) -> Optional[CalendarSyncService
         select(AppSetting).where(AppSetting.key == "timezone")
     )
     tz_setting = result.scalar_one_or_none()
-    timezone = tz_setting.value if tz_setting and tz_setting.value else "America/New_York"
+    timezone = tz_setting.value if tz_setting and tz_setting.value else "Europe/Berlin"
 
     # Check if we can reuse cached service (same config)
     config_hash = f"{url}|{username}|{password}|{calendar_name}|{timezone}"

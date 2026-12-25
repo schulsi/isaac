@@ -12,7 +12,7 @@ from loguru import logger
 
 from models.database import get_db
 from models.weather import WeatherReading, WeatherAlert, AlertSeverity
-from services.weather import WeatherService, NWSForecastService
+from services.weather import WeatherService, DWDForecastService
 from routers.auth import require_auth
 from models.users import User
 
@@ -35,7 +35,7 @@ class WeatherSummary(BaseModel):
     soil_moisture: Optional[int] = None
     reading_time: Optional[str] = None
     conditions: Optional[str] = None
-    source: Optional[str] = None  # "awn" or "nws"
+    source: Optional[str] = None  # "awn" or "dwd-icon"
 
 
 class WeatherReadingResponse(BaseModel):
@@ -78,30 +78,32 @@ class WeatherAlertResponse(BaseModel):
 
 # Initialize weather services
 weather_service = WeatherService()
-forecast_service = NWSForecastService()
+forecast_service = DWDForecastService()
 
 
 # Routes
 @router.get("/current/", response_model=WeatherSummary)
 async def get_current_weather(user: User = Depends(require_auth), db: AsyncSession = Depends(get_db)):
-    """Get current weather conditions from most recent reading or NWS fallback"""
+    """Get current weather conditions from most recent reading or DWD ICON fallback"""
     reading = await weather_service.get_latest_reading(db)
 
     if reading:
         return weather_service.get_weather_summary(reading)
 
-    # Fallback to NWS observation if no stored readings
-    nws_obs = await forecast_service.get_current_observation()
-    if nws_obs:
-        # Return NWS data in summary format
+    # Fallback to DWD ICON observation if no stored readings
+    obs = await forecast_service.get_current_observation()
+    if obs:
+        # Return DWD ICON data in summary format
         return WeatherSummary(
-            temperature=nws_obs.get("temp_outdoor"),
-            feels_like=nws_obs.get("temp_outdoor"),  # NWS doesn't provide feels_like
-            humidity=nws_obs.get("humidity_outdoor"),
-            wind_speed=nws_obs.get("wind_speed"),
-            wind_direction=nws_obs.get("wind_direction"),
-            conditions=nws_obs.get("text_description", "Unknown"),
-            source="nws"
+            temperature=obs.get("temp_outdoor"),
+            feels_like=obs.get("feels_like"),
+            rain_today=obs.get("rain_today"),
+            reading_time=obs.get("timestamp"),
+            humidity=obs.get("humidity_outdoor"),
+            wind_speed=obs.get("wind_speed"),
+            wind_direction=obs.get("wind_direction"),
+            conditions=obs.get("text_description", "Unknown"),
+            source="dwd-icon"
         )
 
     raise HTTPException(status_code=404, detail="No weather data available")
@@ -118,7 +120,7 @@ async def get_current_weather_raw(user: User = Depends(require_auth), db: AsyncS
 
 @router.post("/refresh/")
 async def refresh_weather(user: User = Depends(require_auth), db: AsyncSession = Depends(get_db)):
-    """Manually trigger a weather data fetch (AWN or NWS fallback)"""
+    """Manually trigger a weather data fetch (AWN or DWD ICON fallback)"""
     logger.info("Manual weather refresh triggered by user {}", user.username)
 
     # Try AWN first
@@ -135,19 +137,19 @@ async def refresh_weather(user: User = Depends(require_auth), db: AsyncSession =
             "humidity": reading.humidity_outdoor,
         }
 
-    # Fallback to NWS observation
-    nws_obs = await forecast_service.get_current_observation()
-    if nws_obs:
-        logger.info("Weather refreshed from NWS: temp={}", nws_obs.get("temp_outdoor"))
+    # Fallback to DWD ICON observation
+    obs = await forecast_service.get_current_observation()
+    if obs:
+        logger.info("Weather refreshed from DWD ICON: temp={}", obs.get("temp_outdoor"))
         return {
-            "message": "Weather data from NWS (no weather station configured)",
-            "source": "nws",
-            "temperature": nws_obs.get("temp_outdoor"),
-            "humidity": nws_obs.get("humidity_outdoor"),
-            "conditions": nws_obs.get("text_description"),
+            "message": "Weather data from DWD ICON (no weather station configured)",
+            "source": "dwd-icon",
+            "temperature": obs.get("temp_outdoor"),
+            "humidity": obs.get("humidity_outdoor"),
+            "conditions": obs.get("text_description"),
         }
 
-    logger.warning("Weather data fetch failed from both AWN and NWS")
+    logger.warning("Weather data fetch failed from both AWN and DWD ICON")
     raise HTTPException(status_code=503, detail="Could not fetch weather data")
 
 
@@ -302,13 +304,13 @@ async def get_weather_stats(user: User = Depends(require_auth), db: AsyncSession
     }
 
 
-# Forecast (NWS)
+# Forecast (DWD ICON)
 @router.get("/forecast/")
 async def get_forecast(user: User = Depends(require_auth)):
-    """Get 5-day weather forecast from National Weather Service"""
+    """Get 5-day weather forecast from DWD ICON via Open-Meteo"""
     forecast = await forecast_service.get_forecast_simple()
     if not forecast:
-        logger.warning("NWS forecast fetch returned no data")
+        logger.warning("DWD ICON forecast fetch returned no data")
         raise HTTPException(status_code=503, detail="Could not fetch forecast data")
     return {"forecast": forecast}
 
@@ -318,3 +320,11 @@ async def get_rain_forecast(user: User = Depends(require_auth)):
     """Get information about when rain is expected based on hourly forecast"""
     rain_info = await forecast_service.get_rain_forecast()
     return rain_info
+
+
+@router.get("/warnings/")
+async def get_dwd_warnings(user: User = Depends(require_auth)):
+    warnings = await forecast_service.get_warnings()
+    if warnings is None:
+        raise HTTPException(503, "DWD warnings unavailable")
+    return {"warnings": warnings}

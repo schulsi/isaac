@@ -1,3 +1,4 @@
+import { kg, pounds, metric, euros, celsius, fahrenheit } from '../units'
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   Plus, Search, PawPrint, Calendar, AlertCircle, AlertTriangle, ChevronDown, ChevronUp,
@@ -662,7 +663,7 @@ function Animals() {
           <div className="flex items-center gap-1">
             <DollarSign className="w-5 h-5" style={{ color: 'var(--color-success-600)' }} />
             <span className="text-2xl font-bold" style={{ color: 'var(--color-success-600)' }}>
-              {stats.totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              {stats.totalExpenses.toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
             </span>
           </div>
           <div className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Total Expenses</div>
@@ -1172,13 +1173,13 @@ function AnimalCard({
         sex: animal.sex || '',
         birth_date: animal.birth_date || '',
         acquisition_date: animal.acquisition_date || '',
-        current_weight: animal.current_weight || '',
+        current_weight: String(kg(animal.current_weight)),
         pasture: animal.pasture || '',
         sub_location: animal.sub_location || '',
         farm_area_id: animal.farm_area_id || '',
         notes: animal.notes || '',
         special_instructions: animal.special_instructions || '',
-        target_weight: animal.target_weight || '',
+        target_weight: String(kg(animal.target_weight)),
         slaughter_date: animal.slaughter_date || '',
         slaughter_start_time: animal.slaughter_start_time || '',
         slaughter_end_time: animal.slaughter_end_time || '',
@@ -1194,8 +1195,8 @@ function AnimalCard({
         hoof_trim_frequency_days: animal.hoof_trim_frequency_days || '',
         dental_frequency_days: animal.dental_frequency_days || '',
         cold_sensitive: animal.cold_sensitive || false,
-        min_temp: animal.min_temp || '',
-        needs_blanket_below: animal.needs_blanket_below || '',
+        min_temp: String(celsius(animal.min_temp)),
+        needs_blanket_below: String(celsius(animal.needs_blanket_below)),
       })
     }
   }, [expanded, animal])
@@ -1209,14 +1210,14 @@ function AnimalCard({
     try {
       const data = {
         ...editData,
-        current_weight: editData.current_weight ? parseFloat(editData.current_weight) : null,
-        target_weight: editData.target_weight ? parseFloat(editData.target_weight) : null,
+        current_weight: editData.current_weight ? pounds(editData.current_weight) : null,
+        target_weight: editData.target_weight ? pounds(editData.target_weight) : null,
         worming_frequency_days: editData.worming_frequency_days ? parseInt(editData.worming_frequency_days) : null,
         vaccination_frequency_days: editData.vaccination_frequency_days ? parseInt(editData.vaccination_frequency_days) : null,
         hoof_trim_frequency_days: editData.hoof_trim_frequency_days ? parseInt(editData.hoof_trim_frequency_days) : null,
         dental_frequency_days: editData.dental_frequency_days ? parseInt(editData.dental_frequency_days) : null,
-        min_temp: editData.min_temp ? parseFloat(editData.min_temp) : null,
-        needs_blanket_below: editData.needs_blanket_below ? parseFloat(editData.needs_blanket_below) : null,
+        min_temp: editData.min_temp === '' || editData.min_temp == null ? null : fahrenheit(editData.min_temp),
+        needs_blanket_below: editData.needs_blanket_below === '' || editData.needs_blanket_below == null ? null : fahrenheit(editData.needs_blanket_below),
         birth_date: editData.birth_date || null,
         acquisition_date: editData.acquisition_date || null,
         slaughter_date: editData.slaughter_date || null,
@@ -1253,13 +1254,13 @@ function AnimalCard({
       sex: animal.sex || '',
       birth_date: animal.birth_date || '',
       acquisition_date: animal.acquisition_date || '',
-      current_weight: animal.current_weight || '',
+      current_weight: String(kg(animal.current_weight)),
       pasture: animal.pasture || '',
       sub_location: animal.sub_location || '',
       farm_area_id: animal.farm_area_id || '',
       notes: animal.notes || '',
       special_instructions: animal.special_instructions || '',
-      target_weight: animal.target_weight || '',
+      target_weight: String(kg(animal.target_weight)),
       slaughter_date: animal.slaughter_date || '',
       slaughter_start_time: animal.slaughter_start_time || '',
       slaughter_end_time: animal.slaughter_end_time || '',
@@ -1275,8 +1276,8 @@ function AnimalCard({
       hoof_trim_frequency_days: animal.hoof_trim_frequency_days || '',
       dental_frequency_days: animal.dental_frequency_days || '',
       cold_sensitive: animal.cold_sensitive || false,
-      min_temp: animal.min_temp || '',
-      needs_blanket_below: animal.needs_blanket_below || '',
+      min_temp: String(celsius(animal.min_temp)),
+      needs_blanket_below: String(celsius(animal.needs_blanket_below)),
     })
     setIsEditing(false)
   }
@@ -1506,10 +1507,10 @@ function AnimalCard({
             <button
               onClick={(e) => {
                 e.stopPropagation()
-                const weight = prompt('Enter current weight (lbs):')
-                if (weight) {
+                const weight = prompt('Enter current weight (kg):')?.replace(',', '.')
+                if (Number(weight) > 0) {
                   handleFieldChange('current_weight', weight)
-                  onLogCare(animal.id, 'weighed', { weight: parseFloat(weight) })
+                  onLogCare(animal.id, 'weighed', { weight: pounds(weight) })
                 }
               }}
               className="px-3 py-1.5 rounded text-sm transition-colors flex items-center gap-1"
@@ -1703,7 +1704,7 @@ function AnimalCard({
                 editing={isEditing}
               />
               <EditableField
-                label="Current Weight (lbs)"
+                label="Current Weight (kg)"
                 value={editData.current_weight}
                 field="current_weight"
                 type="number"
@@ -1757,7 +1758,7 @@ function AnimalCard({
               <h4 className="text-sm font-medium text-muted mb-3">Livestock Details</h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 <EditableField
-                  label="Target Weight (lbs)"
+                  label="Target Weight (kg)"
                   value={editData.target_weight}
                   field="target_weight"
                   type="number"
@@ -1924,7 +1925,7 @@ function AnimalCard({
               {editData.cold_sensitive && (
                 <>
                   <EditableField
-                    label="Min Temp (°F)"
+                    label="Min Temp (°C)"
                     value={editData.min_temp}
                     field="min_temp"
                     type="number"
@@ -1932,7 +1933,7 @@ function AnimalCard({
                     editing={isEditing}
                   />
                   <EditableField
-                    label="Blanket Below (°F)"
+                    label="Blanket Below (°C)"
                     value={editData.needs_blanket_below}
                     field="needs_blanket_below"
                     type="number"
@@ -2043,9 +2044,9 @@ function AnimalCard({
                       {slaughterDays <= 0 ? 'Ready!' : `${slaughterDays} days`}
                     </span>
                   </div>
-                  <p className="text-sm">{format(safeParseDate(animal.slaughter_date), 'MM/dd/yyyy')}</p>
+                  <p className="text-sm">{format(safeParseDate(animal.slaughter_date), 'dd.MM.yyyy')}</p>
                   {animal.target_weight && (
-                    <p className="text-xs mt-1 opacity-75">Target: {animal.target_weight} lbs</p>
+                    <p className="text-xs mt-1 opacity-75">Target: {metric(kg(animal.target_weight))} kg</p>
                   )}
                   {animal.processor && (
                     <p className="text-xs mt-1 opacity-75">Processor: {animal.processor}</p>
@@ -2060,7 +2061,7 @@ function AnimalCard({
                     <DollarSign className="w-4 h-4" /> Total Investment
                   </span>
                   <span className="font-bold text-green-400">
-                    ${(animal.total_expenses || 0).toFixed(2)}
+                    {euros((animal.total_expenses || 0))}
                   </span>
                 </div>
               </div>
@@ -2152,7 +2153,7 @@ function CareCard({ title, icon, lastDate, nextDate, isOverdue, frequencyDays, o
       </div>
       <div className="text-xs font-medium">{title}</div>
       <div className="flex items-center gap-1 text-xs text-muted">
-        <span>Last: {lastDate ? format(safeParseDate(lastDate), 'MM/dd/yyyy') : 'Never'}</span>
+        <span>Last: {lastDate ? format(safeParseDate(lastDate), 'dd.MM.yyyy') : 'Never'}</span>
         {onEditDate && (
           <button
             onClick={(e) => { e.stopPropagation(); onEditDate() }}
@@ -2166,7 +2167,7 @@ function CareCard({ title, icon, lastDate, nextDate, isOverdue, frequencyDays, o
       {nextDate && (
         <div className={`text-xs ${isOverdue ? 'text-red-300' : 'text-muted'}`}>
           {isOverdue ? 'Was due: ' : 'Due: '}
-          {format(safeParseDate(nextDate), 'MM/dd/yyyy')}
+          {format(safeParseDate(nextDate), 'dd.MM.yyyy')}
         </div>
       )}
       <button
@@ -2210,7 +2211,7 @@ function DynamicCareCard({ schedule, onComplete, onEdit, onDelete }) {
       </div>
       <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
         {schedule.last_performed ? (
-          <span>Last: {format(safeParseDate(schedule.last_performed), 'MM/dd/yyyy')}</span>
+          <span>Last: {format(safeParseDate(schedule.last_performed), 'dd.MM.yyyy')}</span>
         ) : (
           <span>Never done</span>
         )}
@@ -2218,7 +2219,7 @@ function DynamicCareCard({ schedule, onComplete, onEdit, onDelete }) {
       {schedule.due_date && (
         <div className="text-xs" style={{ color: isOverdue ? 'var(--color-error-600)' : 'var(--color-text-muted)' }}>
           {isOverdue ? 'Was due: ' : 'Due: '}
-          {format(safeParseDate(schedule.due_date), 'MM/dd/yyyy')}
+          {format(safeParseDate(schedule.due_date), 'dd.MM.yyyy')}
           {schedule.due_time && ` @ ${formatTime(schedule.due_time)}`}
           {daysUntil !== null && !isOverdue && ` (${daysUntil}d)`}
         </div>
@@ -2909,14 +2910,14 @@ function AnimalFormModal({ animal, farmAreas = [], onClose, onSave, isDuplicate 
     sex: animal?.sex || '',
     birth_date: animal?.birth_date || '',
     acquisition_date: animal?.acquisition_date || '',
-    current_weight: animal?.current_weight || '',
+    current_weight: String(kg(animal?.current_weight)),
     pasture: animal?.pasture || '',
     sub_location: animal?.sub_location || '',
     farm_area_id: animal?.farm_area_id || '',
     notes: animal?.notes || '',
     special_instructions: animal?.special_instructions || '',
     // Livestock
-    target_weight: animal?.target_weight || '',
+    target_weight: String(kg(animal?.target_weight)),
     slaughter_date: animal?.slaughter_date || '',
     slaughter_start_time: animal?.slaughter_start_time || '',
     slaughter_end_time: animal?.slaughter_end_time || '',
@@ -2934,8 +2935,8 @@ function AnimalFormModal({ animal, farmAreas = [], onClose, onSave, isDuplicate 
     dental_frequency_days: animal?.dental_frequency_days || '',
     // Cold tolerance
     cold_sensitive: animal?.cold_sensitive || false,
-    min_temp: animal?.min_temp || '',
-    needs_blanket_below: animal?.needs_blanket_below || '',
+    min_temp: String(celsius(animal?.min_temp)),
+    needs_blanket_below: String(celsius(animal?.needs_blanket_below)),
   })
   const [saving, setSaving] = useState(false)
   const [photoUploading, setPhotoUploading] = useState(false)
@@ -2978,14 +2979,14 @@ function AnimalFormModal({ animal, farmAreas = [], onClose, onSave, isDuplicate 
     try {
       const data = {
         ...formData,
-        current_weight: formData.current_weight ? parseFloat(formData.current_weight) : null,
-        target_weight: formData.target_weight ? parseFloat(formData.target_weight) : null,
+        current_weight: formData.current_weight ? pounds(formData.current_weight) : null,
+        target_weight: formData.target_weight ? pounds(formData.target_weight) : null,
         worming_frequency_days: formData.worming_frequency_days ? parseInt(formData.worming_frequency_days) : null,
         vaccination_frequency_days: formData.vaccination_frequency_days ? parseInt(formData.vaccination_frequency_days) : null,
         hoof_trim_frequency_days: formData.hoof_trim_frequency_days ? parseInt(formData.hoof_trim_frequency_days) : null,
         dental_frequency_days: formData.dental_frequency_days ? parseInt(formData.dental_frequency_days) : null,
-        min_temp: formData.min_temp ? parseFloat(formData.min_temp) : null,
-        needs_blanket_below: formData.needs_blanket_below ? parseFloat(formData.needs_blanket_below) : null,
+        min_temp: formData.min_temp === '' || formData.min_temp == null ? null : fahrenheit(formData.min_temp),
+        needs_blanket_below: formData.needs_blanket_below === '' || formData.needs_blanket_below == null ? null : fahrenheit(formData.needs_blanket_below),
         birth_date: formData.birth_date || null,
         acquisition_date: formData.acquisition_date || null,
         slaughter_date: formData.slaughter_date || null,
@@ -3201,10 +3202,10 @@ function AnimalFormModal({ animal, farmAreas = [], onClose, onSave, isDuplicate 
               />
             </div>
             <div>
-              <label className="block text-sm text-muted mb-1">Current Weight (lbs)</label>
+              <label className="block text-sm text-muted mb-1">Current Weight (kg)</label>
               <input
                 type="number"
-                step="0.1"
+                step="0.01"
                 value={formData.current_weight}
                 onChange={(e) => setFormData({ ...formData, current_weight: e.target.value })}
                 className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
@@ -3242,10 +3243,10 @@ function AnimalFormModal({ animal, farmAreas = [], onClose, onSave, isDuplicate 
               <h3 className="text-sm font-medium text-amber-400 mb-3">Livestock Details</h3>
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div>
-                  <label className="block text-sm text-muted mb-1">Target Weight (lbs)</label>
+                  <label className="block text-sm text-muted mb-1">Target Weight (kg)</label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="0.01"
                     value={formData.target_weight}
                     onChange={(e) => setFormData({ ...formData, target_weight: e.target.value })}
                     className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
@@ -3450,7 +3451,7 @@ function AnimalFormModal({ animal, farmAreas = [], onClose, onSave, isDuplicate 
               {formData.cold_sensitive && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 ml-8">
                   <div>
-                    <label className="block text-sm text-muted mb-1">Min Comfortable Temp (°F)</label>
+                    <label className="block text-sm text-muted mb-1">Min Comfortable Temp (°C)</label>
                     <input
                       type="number"
                       step="1"
@@ -3462,7 +3463,7 @@ function AnimalFormModal({ animal, farmAreas = [], onClose, onSave, isDuplicate 
                     <p className="text-xs text-muted mt-1">Below this temp, provide shelter</p>
                   </div>
                   <div>
-                    <label className="block text-sm text-muted mb-1">Needs Blanket Below (°F)</label>
+                    <label className="block text-sm text-muted mb-1">Needs Blanket Below (°C)</label>
                     <input
                       type="number"
                       step="1"
@@ -3665,7 +3666,7 @@ function ExpenseFormModal({ animalId, animalName, animals, onClose, onSave, onSp
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm text-muted mb-1">Total Amount ($) *</label>
+              <label className="block text-sm text-muted mb-1">Total Amount (€) *</label>
               <input
                 type="number"
                 step="0.01"
@@ -3731,7 +3732,7 @@ function ExpenseFormModal({ animalId, animalName, animals, onClose, onSave, onSp
                   <span className="font-medium text-cyan-300">{animalName}</span>
                   <div className="text-right">
                     <div className="text-lg font-bold text-cyan-300">
-                      {totalAmount > 0 ? `$${initialAnimalAmount.toFixed(2)}` : '--'}
+                      {totalAmount > 0 ? euros(initialAnimalAmount) : '--'}
                     </div>
                     <div className="text-xs text-cyan-400">
                       {splitAllocations.length > 0
@@ -3777,7 +3778,7 @@ function ExpenseFormModal({ animalId, animalName, animals, onClose, onSave, onSp
                           className="w-20 px-2 py-1 bg-surface-soft border border rounded text-sm text-right focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         />
                         <div className="w-16 text-right text-xs text-muted">
-                          {totalAmount > 0 && `$${allocatedAmounts[index].toFixed(2)}`}
+                          {totalAmount > 0 && euros(allocatedAmounts[index])}
                         </div>
                         <button
                           type="button"
@@ -4028,7 +4029,7 @@ function SplitExpenseFormModal({ animals, onClose, onSave }) {
               </select>
             </div>
             <div>
-              <label className="block text-sm text-muted mb-1">Total Amount ($) *</label>
+              <label className="block text-sm text-muted mb-1">Total Amount (€) *</label>
               <input
                 type="number"
                 step="0.01"
@@ -4133,7 +4134,7 @@ function SplitExpenseFormModal({ animals, onClose, onSave }) {
                   Split Amounts
                   {remaining !== 0 && formData.total_amount && (
                     <span className={`ml-2 ${Math.abs(remaining) < 0.01 ? 'text-green-400' : 'text-yellow-400'}`}>
-                      (Remaining: ${remaining.toFixed(2)})
+                      (Remaining: {euros(remaining)})
                     </span>
                   )}
                   {inputMode === 'percent' && percentTotal !== null && (
@@ -4192,7 +4193,7 @@ function SplitExpenseFormModal({ animals, onClose, onSave }) {
                     {/* Show calculated dollar amount when in percent mode */}
                     {inputMode === 'percent' && splitMode === 'custom' && animal.amount && (
                       <span className="text-xs text-green-400 w-20 text-right">
-                        = ${getActualAmount(animal).toFixed(2)}
+                        = {euros(getActualAmount(animal))}
                       </span>
                     )}
                   </div>
@@ -4457,7 +4458,7 @@ function ArchiveFormModal({ animal, onClose, onSave }) {
     pickup_start_time: animal.pickup_start_time || '',
     pickup_end_time: animal.pickup_end_time || '',
     pickup_notes: animal.pickup_notes || '',
-    live_weight: animal.current_weight || '',
+    live_weight: String(kg(animal.current_weight)),
     hanging_weight: '',
     final_weight: '',
     processing_cost: '',
@@ -4471,9 +4472,9 @@ function ArchiveFormModal({ animal, onClose, onSave }) {
     try {
       await onSave({
         ...formData,
-        live_weight: formData.live_weight ? parseFloat(formData.live_weight) : null,
-        hanging_weight: formData.hanging_weight ? parseFloat(formData.hanging_weight) : null,
-        final_weight: formData.final_weight ? parseFloat(formData.final_weight) : null,
+        live_weight: formData.live_weight ? pounds(formData.live_weight) : null,
+        hanging_weight: formData.hanging_weight ? pounds(formData.hanging_weight) : null,
+        final_weight: formData.final_weight ? pounds(formData.final_weight) : null,
         processing_cost: formData.processing_cost ? parseFloat(formData.processing_cost) : null,
       })
     } catch (error) {
@@ -4506,7 +4507,7 @@ function ArchiveFormModal({ animal, onClose, onSave }) {
           <div className="bg-surface-soft/50 rounded-lg p-3">
             <div className="text-sm text-muted mb-1">Total Investment</div>
             <div className="text-xl font-bold text-green-400">
-              ${(animal.total_expenses || 0).toFixed(2)}
+              {euros((animal.total_expenses || 0))}
             </div>
           </div>
 
@@ -4616,10 +4617,10 @@ function ArchiveFormModal({ animal, onClose, onSave }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm text-muted mb-1">Live Weight (lbs)</label>
+              <label className="block text-sm text-muted mb-1">Live Weight (kg)</label>
               <input
                 type="number"
-                step="0.1"
+                step="0.01"
                 value={formData.live_weight}
                 onChange={(e) => setFormData({ ...formData, live_weight: e.target.value })}
                 placeholder="Before slaughter"
@@ -4627,10 +4628,10 @@ function ArchiveFormModal({ animal, onClose, onSave }) {
               />
             </div>
             <div>
-              <label className="block text-sm text-muted mb-1">Hanging Weight (lbs)</label>
+              <label className="block text-sm text-muted mb-1">Hanging Weight (kg)</label>
               <input
                 type="number"
-                step="0.1"
+                step="0.01"
                 value={formData.hanging_weight}
                 onChange={(e) => setFormData({ ...formData, hanging_weight: e.target.value })}
                 placeholder="Carcass weight"
@@ -4638,10 +4639,10 @@ function ArchiveFormModal({ animal, onClose, onSave }) {
               />
             </div>
             <div>
-              <label className="block text-sm text-muted mb-1">Final Weight (lbs)</label>
+              <label className="block text-sm text-muted mb-1">Final Weight (kg)</label>
               <input
                 type="number"
-                step="0.1"
+                step="0.01"
                 value={formData.final_weight}
                 onChange={(e) => setFormData({ ...formData, final_weight: e.target.value })}
                 placeholder="Packaged meat"
@@ -4651,7 +4652,7 @@ function ArchiveFormModal({ animal, onClose, onSave }) {
           </div>
 
           <div>
-            <label className="block text-sm text-muted mb-1">Processing Cost ($)</label>
+            <label className="block text-sm text-muted mb-1">Processing Cost (€)</label>
             <input
               type="number"
               step="0.01"
@@ -4673,15 +4674,15 @@ function ArchiveFormModal({ animal, onClose, onSave }) {
             />
           </div>
 
-          {/* Cost Per Pound Preview */}
+          {/* Cost Per kg Preview */}
           {formData.final_weight && parseFloat(formData.final_weight) > 0 && (
             <div className="bg-cyan-900/30 rounded-lg p-3">
-              <div className="text-sm text-cyan-400">Estimated Cost Per Pound</div>
+              <div className="text-sm text-cyan-400">Estimated Cost Per kg</div>
               <div className="text-lg font-bold text-cyan-300">
-                ${(
+                {euros(
                   ((animal.total_expenses || 0) + (parseFloat(formData.processing_cost) || 0)) /
                   parseFloat(formData.final_weight)
-                ).toFixed(2)}/lb
+                )}/kg
               </div>
             </div>
           )}
@@ -4873,7 +4874,7 @@ function ExpenseListModal({ animal, onClose, onUpdate }) {
         <div className="p-4 border-b border-subtle flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold">Expenses for {animal.name}</h2>
-            <div className="text-sm text-muted">Total: ${total.toFixed(2)}</div>
+            <div className="text-sm text-muted">Total: {euros(total)}</div>
           </div>
           <div className="flex items-center gap-2">
             <a
@@ -5031,8 +5032,8 @@ function ExpenseListModal({ animal, onClose, onUpdate }) {
                             <span className="text-xs px-2 py-0.5 rounded bg-surface-hover capitalize">
                               {expense.expense_type}
                             </span>
-                            <span className="font-medium text-green-400">${expense.amount.toFixed(2)}</span>
-                            <span className="text-xs text-muted">{expense.expense_date ? new Date(expense.expense_date + 'T00:00:00').toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : ''}</span>
+                            <span className="font-medium text-green-400">{euros(expense.amount)}</span>
+                            <span className="text-xs text-muted">{expense.expense_date ? new Date(expense.expense_date + 'T00:00:00').toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' }) : ''}</span>
                             {expense.receipt_path && (
                               <a
                                 href={getAnimalExpenseReceiptUrl(expense.receipt_path)}

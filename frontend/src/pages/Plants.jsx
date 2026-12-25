@@ -1,3 +1,4 @@
+import { euros, celsius, fahrenheit, metric, mm } from '../units'
 import React, { useState, useEffect } from 'react'
 import {
   Plus, Search, Leaf, Droplets, Sun, Snowflake, ChevronDown, ChevronUp,
@@ -459,7 +460,7 @@ function Plants() {
   const formatDate = (dateStr) => {
     if (!dateStr) return null
     const date = new Date(dateStr)
-    return date.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+    return date.toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })
   }
 
   const formatRelativeDate = (dateStr) => {
@@ -572,7 +573,7 @@ function Plants() {
             <span className="font-semibold">Water Overview</span>
             {waterOverview && (
               <span className="text-sm text-muted">
-                — {waterOverview.rain?.total_inches || 0}" rain, {waterOverview.watering_activity?.total_watered || 0} watered, {waterOverview.plant_status?.needs_water_now || 0} need water
+                — {metric(mm(waterOverview.rain?.total_inches || 0))} mm rain, {waterOverview.watering_activity?.total_watered || 0} watered, {waterOverview.plant_status?.needs_water_now || 0} need water
               </span>
             )}
           </div>
@@ -600,7 +601,7 @@ function Plants() {
             {/* Top summary cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
               <div className="bg-surface-soft/50 rounded-lg p-3 text-center">
-                <div className="text-xl font-bold text-cyan-400">{waterOverview.rain?.total_inches || 0}"</div>
+                <div className="text-xl font-bold text-cyan-400">{metric(mm(waterOverview.rain?.total_inches || 0))} mm</div>
                 <div className="text-xs text-muted">Total Rain</div>
               </div>
               <div className="bg-surface-soft/50 rounded-lg p-3 text-center">
@@ -705,10 +706,10 @@ function Plants() {
                         key={i}
                         className="flex-1 bg-cyan-500 rounded-t opacity-80 hover:opacity-100 transition-opacity relative group"
                         style={{ height: `${height}%` }}
-                        title={`${formatDate(day.date)}: ${day.rain_inches}"`}
+                        title={`${formatDate(day.date)}: ${metric(mm(day.rain_inches))} mm`}
                       >
                         <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 hidden group-hover:block bg-surface-app text-xs text-secondary px-1.5 py-0.5 rounded whitespace-nowrap z-10">
-                          {formatDate(day.date)}: {day.rain_inches}"
+                          {formatDate(day.date)}: {metric(mm(day.rain_inches))} mm
                         </div>
                       </div>
                     )
@@ -995,13 +996,13 @@ function PlantCard({
         plant_spacing: plant.plant_spacing || '',
         size_full_grown: plant.size_full_grown || '',
         growth_rate: plant.growth_rate || 'moderate',
-        min_temp: plant.min_temp || '',
+        min_temp: String(celsius(plant.min_temp)),
         frost_sensitive: plant.frost_sensitive || false,
-        needs_cover_below_temp: plant.needs_cover_below_temp || '',
+        needs_cover_below_temp: String(celsius(plant.needs_cover_below_temp)),
         heat_tolerant: plant.heat_tolerant ?? true,
         drought_tolerant: plant.drought_tolerant || false,
         salt_tolerant: plant.salt_tolerant || false,
-        needs_shade_above_temp: plant.needs_shade_above_temp || '',
+        needs_shade_above_temp: String(celsius(plant.needs_shade_above_temp)),
         moisture_preference: plant.moisture_preference || '',
         water_schedule: plant.water_schedule || '',
         receives_rain: plant.receives_rain || false,
@@ -1054,9 +1055,9 @@ function PlantCard({
       }
       const data = {
         ...cleanData,
-        min_temp: cleanData.min_temp ? parseFloat(cleanData.min_temp) : null,
-        needs_cover_below_temp: cleanData.needs_cover_below_temp ? parseFloat(cleanData.needs_cover_below_temp) : null,
-        needs_shade_above_temp: cleanData.needs_shade_above_temp ? parseFloat(cleanData.needs_shade_above_temp) : null,
+        min_temp: cleanData.min_temp === '' || cleanData.min_temp == null ? null : fahrenheit(cleanData.min_temp),
+        needs_cover_below_temp: cleanData.needs_cover_below_temp === '' || cleanData.needs_cover_below_temp == null ? null : fahrenheit(cleanData.needs_cover_below_temp),
+        needs_shade_above_temp: cleanData.needs_shade_above_temp === '' || cleanData.needs_shade_above_temp == null ? null : fahrenheit(cleanData.needs_shade_above_temp),
       }
       await updatePlant(plant.id, data)
       setIsEditing(false)
@@ -1102,13 +1103,13 @@ function PlantCard({
       plant_spacing: plant.plant_spacing || '',
       size_full_grown: plant.size_full_grown || '',
       growth_rate: plant.growth_rate || 'moderate',
-      min_temp: plant.min_temp || '',
+      min_temp: String(celsius(plant.min_temp)),
       frost_sensitive: plant.frost_sensitive || false,
-      needs_cover_below_temp: plant.needs_cover_below_temp || '',
+      needs_cover_below_temp: String(celsius(plant.needs_cover_below_temp)),
       heat_tolerant: plant.heat_tolerant ?? true,
       drought_tolerant: plant.drought_tolerant || false,
       salt_tolerant: plant.salt_tolerant || false,
-      needs_shade_above_temp: plant.needs_shade_above_temp || '',
+      needs_shade_above_temp: String(celsius(plant.needs_shade_above_temp)),
       moisture_preference: plant.moisture_preference || '',
       water_schedule: plant.water_schedule || '',
       fertilize_schedule: plant.fertilize_schedule || '',
@@ -1186,7 +1187,7 @@ function PlantCard({
               <span className="text-green-400 text-sm whitespace-nowrap">{plant.age_years} yrs old</span>
             )}
             {plant.min_temp && (
-              <span className="text-blue-400 text-sm whitespace-nowrap">Min: {plant.min_temp}°F</span>
+              <span className="text-blue-400 text-sm whitespace-nowrap">Min: {metric(celsius(plant.min_temp))} °C</span>
             )}
           </div>
           {plant.description && (
@@ -1517,9 +1518,9 @@ function PlantCard({
           <div className="bg-surface-app/50 rounded-lg p-3">
             <h4 className="text-sm font-medium text-muted mb-3">Temperature & Tolerance</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              <EditableField label="Min Temp (°F)" value={editData.min_temp} field="min_temp" type="number" onChange={handleFieldChange} editing={isEditing} />
-              <EditableField label="Cover Below (°F)" value={editData.needs_cover_below_temp} field="needs_cover_below_temp" type="number" onChange={handleFieldChange} editing={isEditing} />
-              <EditableField label="Shade Above (°F)" value={editData.needs_shade_above_temp} field="needs_shade_above_temp" type="number" onChange={handleFieldChange} editing={isEditing} />
+              <EditableField label="Min Temp (°C)" value={editData.min_temp} field="min_temp" type="number" onChange={handleFieldChange} editing={isEditing} />
+              <EditableField label="Cover Below (°C)" value={editData.needs_cover_below_temp} field="needs_cover_below_temp" type="number" onChange={handleFieldChange} editing={isEditing} />
+              <EditableField label="Shade Above (°C)" value={editData.needs_shade_above_temp} field="needs_shade_above_temp" type="number" onChange={handleFieldChange} editing={isEditing} />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mt-3">
               <EditableField label="Frost Sensitive" value={editData.frost_sensitive} field="frost_sensitive" type="checkbox" onChange={handleFieldChange} editing={isEditing} />
@@ -1584,12 +1585,12 @@ function PlantCard({
                   </div>
                   {editData.receives_rain && (
                     <div>
-                      <label className="text-xs text-muted">Rain Threshold (in)</label>
+                      <label className="text-xs text-muted">Rain Threshold (mm)</label>
                       <input
                         type="number"
-                        step="0.05"
-                        value={editData.rain_threshold_inches}
-                        onChange={(e) => handleFieldChange('rain_threshold_inches', parseFloat(e.target.value) || 0.25)}
+                        step="any" min="2.54" max="50.8"
+                        value={Number(mm(editData.rain_threshold_inches).toFixed(3))}
+                        onChange={(e) => handleFieldChange('rain_threshold_inches', Number(e.target.value) / 25.4)}
                         className="w-full bg-surface border border rounded px-2 py-1 text-sm"
                       />
                     </div>
@@ -1627,7 +1628,7 @@ function PlantCard({
                 <div className="flex items-center gap-2 text-xs text-cyan-400">
                   <Droplets className="w-3 h-3" />
                   <span>Auto-watering:</span>
-                  {editData.receives_rain && <span className="bg-cyan-700/30 px-1.5 py-0.5 rounded">Rain ({editData.rain_threshold_inches}" min)</span>}
+                  {editData.receives_rain && <span className="bg-cyan-700/30 px-1.5 py-0.5 rounded">Rain ({metric(mm(editData.rain_threshold_inches))} mm min)</span>}
                   {editData.sprinkler_enabled && <span className="bg-cyan-700/30 px-1.5 py-0.5 rounded">Sprinkler</span>}
                 </div>
               </div>
@@ -1797,13 +1798,13 @@ function PlantFormModal({ tags, farmAreas, onClose, onSave, initialData = null }
     plant_spacing: initialData?.plant_spacing || '',
     size_full_grown: initialData?.size_full_grown || '',
     growth_rate: initialData?.growth_rate || 'moderate',
-    min_temp: initialData?.min_temp || '',
+    min_temp: String(celsius(initialData?.min_temp)),
     frost_sensitive: initialData?.frost_sensitive || false,
-    needs_cover_below_temp: initialData?.needs_cover_below_temp || '',
+    needs_cover_below_temp: String(celsius(initialData?.needs_cover_below_temp)),
     heat_tolerant: initialData?.heat_tolerant ?? true,
     drought_tolerant: initialData?.drought_tolerant || false,
     salt_tolerant: initialData?.salt_tolerant || false,
-    needs_shade_above_temp: initialData?.needs_shade_above_temp || '',
+    needs_shade_above_temp: String(celsius(initialData?.needs_shade_above_temp)),
     moisture_preference: initialData?.moisture_preference || '',
     water_schedule: initialData?.water_schedule || '',
     receives_rain: initialData?.receives_rain || false,
@@ -1839,9 +1840,9 @@ function PlantFormModal({ tags, farmAreas, onClose, onSave, initialData = null }
       }
       const data = {
         ...cleanData,
-        min_temp: cleanData.min_temp ? parseFloat(cleanData.min_temp) : null,
-        needs_cover_below_temp: cleanData.needs_cover_below_temp ? parseFloat(cleanData.needs_cover_below_temp) : null,
-        needs_shade_above_temp: cleanData.needs_shade_above_temp ? parseFloat(cleanData.needs_shade_above_temp) : null,
+        min_temp: cleanData.min_temp === '' || cleanData.min_temp == null ? null : fahrenheit(cleanData.min_temp),
+        needs_cover_below_temp: cleanData.needs_cover_below_temp === '' || cleanData.needs_cover_below_temp == null ? null : fahrenheit(cleanData.needs_cover_below_temp),
+        needs_shade_above_temp: cleanData.needs_shade_above_temp === '' || cleanData.needs_shade_above_temp == null ? null : fahrenheit(cleanData.needs_shade_above_temp),
       }
       await createPlant(data)
       onSave()
@@ -2042,27 +2043,27 @@ function PlantFormModal({ tags, farmAreas, onClose, onSave, initialData = null }
             <h3 className="text-sm font-medium text-muted mb-3">Temperature & Tolerance</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm text-muted mb-1">Min Temp (°F)</label>
+                <label className="block text-sm text-muted mb-1">Min Temp (°C)</label>
                 <input
-                  type="number"
+                  type="number" step="any"
                   value={formData.min_temp}
                   onChange={(e) => setFormData({ ...formData, min_temp: e.target.value })}
                   className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
                 />
               </div>
               <div>
-                <label className="block text-sm text-muted mb-1">Cover Below (°F)</label>
+                <label className="block text-sm text-muted mb-1">Cover Below (°C)</label>
                 <input
-                  type="number"
+                  type="number" step="any"
                   value={formData.needs_cover_below_temp}
                   onChange={(e) => setFormData({ ...formData, needs_cover_below_temp: e.target.value })}
                   className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
                 />
               </div>
               <div>
-                <label className="block text-sm text-muted mb-1">Shade Above (°F)</label>
+                <label className="block text-sm text-muted mb-1">Shade Above (°C)</label>
                 <input
-                  type="number"
+                  type="number" step="any"
                   value={formData.needs_shade_above_temp}
                   onChange={(e) => setFormData({ ...formData, needs_shade_above_temp: e.target.value })}
                   className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
@@ -2184,12 +2185,12 @@ function PlantFormModal({ tags, farmAreas, onClose, onSave, initialData = null }
                 </label>
                 {formData.receives_rain && (
                   <div className="mt-2">
-                    <label className="block text-xs text-muted mb-1">Rain Threshold (inches)</label>
+                    <label className="block text-xs text-muted mb-1">Rain Threshold (mm)</label>
                     <input
                       type="number"
-                      step="0.05"
-                      value={formData.rain_threshold_inches}
-                      onChange={(e) => setFormData({ ...formData, rain_threshold_inches: parseFloat(e.target.value) || 0.25 })}
+                      step="any" min="2.54" max="50.8"
+                      value={Number(mm(formData.rain_threshold_inches).toFixed(3))}
+                      onChange={(e) => setFormData({ ...formData, rain_threshold_inches: Number(e.target.value) / 25.4 })}
                       className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
                     />
                   </div>
@@ -2507,7 +2508,7 @@ function HarvestFormModal({ plant, onClose, onSave }) {
     plant_id: plant.id,
     harvest_date: new Date().toISOString().split('T')[0],
     quantity: '',
-    unit: 'lbs',
+    unit: 'kg',
     quality: 'good',
     notes: '',
   })
@@ -2582,6 +2583,8 @@ function HarvestFormModal({ plant, onClose, onSave }) {
                 <option value="lbs">Pounds (lbs)</option>
                 <option value="oz">Ounces (oz)</option>
                 <option value="kg">Kilograms (kg)</option>
+                <option value="g">Grams (g)</option>
+                <option value="l">Litres (l)</option>
                 <option value="count">Count</option>
                 <option value="bunches">Bunches</option>
                 <option value="pints">Pints</option>
@@ -2747,7 +2750,7 @@ function SellPlantModal({ plant, onClose, onSave }) {
                 required
                 value={formData.unit_price}
                 onChange={(e) => setFormData({ ...formData, unit_price: e.target.value })}
-                placeholder="$0.00"
+                placeholder="0,00 €"
                 className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
               />
             </div>
@@ -2811,7 +2814,7 @@ function SellPlantModal({ plant, onClose, onSave }) {
           {formData.unit_price && formData.quantity && (
             <div className="bg-surface-soft/50 rounded-lg p-3 text-sm">
               <span className="text-muted">Total: </span>
-              <span className="text-green-400 font-semibold">${(parseFloat(formData.quantity) * parseFloat(formData.unit_price)).toFixed(2)}</span>
+              <span className="text-green-400 font-semibold">{euros((parseFloat(formData.quantity) * parseFloat(formData.unit_price)))}</span>
             </div>
           )}
 
@@ -2915,13 +2918,13 @@ function ImportModal({ onClose, onSuccess, tags, farmAreas, existingPlant = null
         plant_spacing: existingPlant.plant_spacing || '',
         size_full_grown: existingPlant.size_full_grown || '',
         growth_rate: existingPlant.growth_rate || 'moderate',
-        min_temp: existingPlant.min_temp || '',
+        min_temp: String(celsius(existingPlant.min_temp)),
         frost_sensitive: existingPlant.frost_sensitive || false,
-        needs_cover_below_temp: existingPlant.needs_cover_below_temp || '',
+        needs_cover_below_temp: String(celsius(existingPlant.needs_cover_below_temp)),
         heat_tolerant: existingPlant.heat_tolerant ?? true,
         drought_tolerant: existingPlant.drought_tolerant || false,
         salt_tolerant: existingPlant.salt_tolerant || false,
-        needs_shade_above_temp: existingPlant.needs_shade_above_temp || '',
+        needs_shade_above_temp: String(celsius(existingPlant.needs_shade_above_temp)),
         moisture_preference: existingPlant.moisture_preference || '',
         water_schedule: existingPlant.water_schedule || '',
         receives_rain: existingPlant.receives_rain || false,
@@ -3060,9 +3063,9 @@ function ImportModal({ onClose, onSuccess, tags, farmAreas, existingPlant = null
       }
       const data = {
         ...cleanData,
-        min_temp: cleanData.min_temp ? parseFloat(cleanData.min_temp) : null,
-        needs_cover_below_temp: cleanData.needs_cover_below_temp ? parseFloat(cleanData.needs_cover_below_temp) : null,
-        needs_shade_above_temp: cleanData.needs_shade_above_temp ? parseFloat(cleanData.needs_shade_above_temp) : null,
+        min_temp: cleanData.min_temp === '' || cleanData.min_temp == null ? null : fahrenheit(cleanData.min_temp),
+        needs_cover_below_temp: cleanData.needs_cover_below_temp === '' || cleanData.needs_cover_below_temp == null ? null : fahrenheit(cleanData.needs_cover_below_temp),
+        needs_shade_above_temp: cleanData.needs_shade_above_temp === '' || cleanData.needs_shade_above_temp == null ? null : fahrenheit(cleanData.needs_shade_above_temp),
       }
 
       if (existingPlant) {
@@ -3465,27 +3468,27 @@ function ImportModal({ onClose, onSuccess, tags, farmAreas, existingPlant = null
             <h3 className="text-sm font-medium text-muted mb-3">Temperature & Tolerance</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm text-muted mb-1">Min Temp (°F)</label>
+                <label className="block text-sm text-muted mb-1">Min Temp (°C)</label>
                 <input
-                  type="number"
+                  type="number" step="any"
                   value={formData.min_temp}
                   onChange={(e) => setFormData({ ...formData, min_temp: e.target.value })}
                   className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
                 />
               </div>
               <div>
-                <label className="block text-sm text-muted mb-1">Cover Below (°F)</label>
+                <label className="block text-sm text-muted mb-1">Cover Below (°C)</label>
                 <input
-                  type="number"
+                  type="number" step="any"
                   value={formData.needs_cover_below_temp}
                   onChange={(e) => setFormData({ ...formData, needs_cover_below_temp: e.target.value })}
                   className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
                 />
               </div>
               <div>
-                <label className="block text-sm text-muted mb-1">Shade Above (°F)</label>
+                <label className="block text-sm text-muted mb-1">Shade Above (°C)</label>
                 <input
-                  type="number"
+                  type="number" step="any"
                   value={formData.needs_shade_above_temp}
                   onChange={(e) => setFormData({ ...formData, needs_shade_above_temp: e.target.value })}
                   className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
@@ -3607,12 +3610,12 @@ function ImportModal({ onClose, onSuccess, tags, farmAreas, existingPlant = null
                 <span className="text-sm">Receives Rain</span>
               </label>
               <div>
-                <label className="block text-sm text-muted mb-1">Rain Threshold (in)</label>
+                <label className="block text-sm text-muted mb-1">Rain Threshold (mm)</label>
                 <input
                   type="number"
-                  step="0.01"
-                  value={formData.rain_threshold_inches}
-                  onChange={(e) => setFormData({ ...formData, rain_threshold_inches: parseFloat(e.target.value) || 0 })}
+                  step="any" min="2.54" max="50.8"
+                  value={Number(mm(formData.rain_threshold_inches).toFixed(3))}
+                  onChange={(e) => setFormData({ ...formData, rain_threshold_inches: Number(e.target.value) / 25.4 })}
                   className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
                 />
               </div>

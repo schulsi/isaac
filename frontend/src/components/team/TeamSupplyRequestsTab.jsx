@@ -99,7 +99,7 @@ function TeamSupplyRequestsTab({ members }) {
 
   const formatPrice = (price) => {
     if (!price) return null
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(price)
+    return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(price)
   }
 
   const getStatusInfo = (status) => {
@@ -419,7 +419,7 @@ function TeamSupplyRequestsTab({ members }) {
                 </div>
 
                 <div className="text-xs text-muted mt-2">
-                  Requested {new Date(request.created_at).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
+                  Requested {new Date(request.created_at).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })}
                 </div>
               </div>
             )

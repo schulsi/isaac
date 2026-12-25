@@ -101,12 +101,12 @@ function AccountView({ accountId, onAccountUpdated, onAccountDeleted }) {
     }
   }
 
-  const fmt = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0)
+  const fmt = (n) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n || 0)
 
   const formatDate = (dateStr) => {
     if (!dateStr) return ''
     const d = new Date(dateStr + 'T00:00:00')
-    return d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+    return d.toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })
   }
 
   const handleSaveAccount = async () => {

@@ -19,6 +19,10 @@ import {
 } from '../services/api'
 import { useSettings } from '../contexts/SettingsContext'
 
+// The planting API stores recurring frost dates as MM/DD.
+const displayFrost = date => date?.split('/').reverse().join('.') || ''
+const apiFrost = date => date.trim().replace(/\.$/, '').split('.').reverse().join('/')
+
 const ACTIVITY_COLORS = {
   cold_stratify: { bg: 'bg-purple-900/40', border: 'border-purple-500', text: 'text-purple-300', label: 'Cold Stratify', bar: 'bg-purple-500' },
   start_indoors: { bg: 'bg-blue-900/40', border: 'border-blue-500', text: 'text-blue-300', label: 'Start Indoors', bar: 'bg-blue-500' },
@@ -98,9 +102,9 @@ function OverviewTab({ onSwitchTab }) {
       {frost_dates && (
         <div className="flex items-center gap-4 bg-surface/50 rounded-lg px-4 py-2 text-sm text-secondary flex-wrap">
           <Snowflake className="w-4 h-4 text-blue-400" />
-          <span>Last Frost: <span className="text-white font-medium">{frost_dates.last_frost_date}</span></span>
+          <span>Last Frost: <span className="text-white font-medium">{displayFrost(frost_dates.last_frost_date)}</span></span>
           <span className="text-muted">|</span>
-          <span>First Frost: <span className="text-white font-medium">{frost_dates.first_frost_date}</span></span>
+          <span>First Frost: <span className="text-white font-medium">{displayFrost(frost_dates.first_frost_date)}</span></span>
           {stats?.growing_season && (
             <>
               <span className="text-muted">|</span>
@@ -290,7 +294,7 @@ function PlannerTab() {
       ])
       setSchedule(scheduleRes.data)
       setFrostDates(frostRes.data)
-      setFrostForm({ last_frost_date: frostRes.data.last_frost_date, first_frost_date: frostRes.data.first_frost_date })
+      setFrostForm({ last_frost_date: displayFrost(frostRes.data.last_frost_date), first_frost_date: displayFrost(frostRes.data.first_frost_date) })
       setEvents(eventsRes.data)
     } catch (err) {
       console.error('Failed to load planting schedule:', err)
@@ -301,7 +305,7 @@ function PlannerTab() {
 
   const handleSaveFrost = async () => {
     try {
-      await updateFrostDates(frostForm)
+      await updateFrostDates({ last_frost_date: apiFrost(frostForm.last_frost_date), first_frost_date: apiFrost(frostForm.first_frost_date) })
       setEditingFrost(false)
       loadData()
     } catch (err) { console.error('Failed to update frost dates:', err) }
@@ -372,8 +376,8 @@ function PlannerTab() {
     )
   }
 
-  const lastFrostMonth = frostDates ? parseInt(frostDates.last_frost_date.split('/')[0]) : 2
-  const firstFrostMonth = frostDates ? parseInt(frostDates.first_frost_date.split('/')[0]) : 12
+  const lastFrostMonth = frostDates ? parseInt(frostDates.last_frost_date.split('/')[0]) : 5
+  const firstFrostMonth = frostDates ? parseInt(frostDates.first_frost_date.split('/')[0]) : 10
 
   // Build timeline data from schedule
   const buildTimelineData = () => {
@@ -399,7 +403,7 @@ function PlannerTab() {
     for (let i = 0; i < successionForm.num_plantings; i++) {
       const d = new Date(eventForm.start_date)
       d.setDate(d.getDate() + i * successionForm.interval_weeks * 7)
-      dates.push(d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }))
+      dates.push(d.toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' }))
     }
     return dates
   }
@@ -412,11 +416,11 @@ function PlannerTab() {
           <div className="flex items-center gap-3 flex-wrap">
             <label className="text-sm text-secondary">
               Last Frost:
-              <input type="text" value={frostForm.last_frost_date} onChange={(e) => setFrostForm({ ...frostForm, last_frost_date: e.target.value })} className="ml-2 w-20 bg-surface-soft text-white px-2 py-1 rounded text-sm" placeholder="MM/DD" />
+              <input type="text" value={frostForm.last_frost_date} onChange={(e) => setFrostForm({ ...frostForm, last_frost_date: e.target.value })} className="ml-2 w-20 bg-surface-soft text-white px-2 py-1 rounded text-sm" placeholder="DD.MM" />
             </label>
             <label className="text-sm text-secondary">
               First Frost:
-              <input type="text" value={frostForm.first_frost_date} onChange={(e) => setFrostForm({ ...frostForm, first_frost_date: e.target.value })} className="ml-2 w-20 bg-surface-soft text-white px-2 py-1 rounded text-sm" placeholder="MM/DD" />
+              <input type="text" value={frostForm.first_frost_date} onChange={(e) => setFrostForm({ ...frostForm, first_frost_date: e.target.value })} className="ml-2 w-20 bg-surface-soft text-white px-2 py-1 rounded text-sm" placeholder="DD.MM" />
             </label>
             <button onClick={handleSaveFrost} className="px-3 py-1 bg-green-600 hover:bg-green-700 text-white rounded text-sm">Save</button>
             <button onClick={() => setEditingFrost(false)} className="px-3 py-1 bg-surface-hover hover:bg-surface-soft text-white rounded text-sm">Cancel</button>
@@ -424,9 +428,9 @@ function PlannerTab() {
         ) : (
           <div className="flex items-center gap-4 text-sm text-secondary">
             <Snowflake className="w-4 h-4 text-blue-400" />
-            <span>Last Frost: <span className="text-white font-medium">{frostDates?.last_frost_date || '02/15'}</span></span>
+            <span>Last Frost: <span className="text-white font-medium">{displayFrost(frostDates?.last_frost_date || '05/15')}</span></span>
             <span className="text-muted">|</span>
-            <span>First Frost: <span className="text-white font-medium">{frostDates?.first_frost_date || '12/15'}</span></span>
+            <span>First Frost: <span className="text-white font-medium">{displayFrost(frostDates?.first_frost_date || '10/15')}</span></span>
             <span className="text-muted">|</span>
             <span>Zone: <span className="text-white font-medium">{frostDates?.usda_zone || '9b'}</span></span>
           </div>
@@ -1019,7 +1023,7 @@ function LayoutTab() {
   const [beds, setBeds] = useState([])
   const [loading, setLoading] = useState(true)
   const [showAddBed, setShowAddBed] = useState(false)
-  const [bedForm, setBedForm] = useState({ name: '', bed_type: 'raised_bed', width_inches: 48, length_inches: 96 })
+  const [bedForm, setBedForm] = useState({ name: '', bed_type: 'raised_bed', width_cm: 120, length_cm: 240 })
   const [selectedBed, setSelectedBed] = useState(null)
   const [seedList, setSeedList] = useState([])
   const [plantList, setPlantList] = useState([])
@@ -1047,9 +1051,9 @@ function LayoutTab() {
   const handleCreateBed = async () => {
     if (!bedForm.name.trim()) return
     try {
-      await createGardenBed(bedForm)
+      await createGardenBed({ name: bedForm.name, bed_type: bedForm.bed_type, width_inches: Math.round(bedForm.width_cm / 2.54), length_inches: Math.round(bedForm.length_cm / 2.54) })
       setShowAddBed(false)
-      setBedForm({ name: '', bed_type: 'raised_bed', width_inches: 48, length_inches: 96 })
+      setBedForm({ name: '', bed_type: 'raised_bed', width_cm: 120, length_cm: 240 })
       loadData()
     } catch (err) { console.error('Failed to create bed:', err) }
   }
@@ -1144,7 +1148,7 @@ function LayoutTab() {
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="font-medium text-white text-sm">{bed.name}</div>
-                      <div className="text-xs text-muted">{typeInfo.label} - {bed.width_inches}"x{bed.length_inches}"</div>
+                      <div className="text-xs text-muted">{typeInfo.label} - {Math.round(bed.width_inches * 2.54)} × {Math.round(bed.length_inches * 2.54)} cm</div>
                       <div className="text-xs text-muted">{bed.plantings?.length || 0} plantings</div>
                     </div>
                     <button onClick={(e) => { e.stopPropagation(); handleDeleteBed(bed.id) }} className="text-red-400 hover:text-red-300 p-1">
@@ -1163,7 +1167,7 @@ function LayoutTab() {
                 <div className="flex items-center justify-between">
                   <div>
                     <h4 className="text-lg font-medium text-white">{currentBed.name}</h4>
-                    <p className="text-sm text-muted">{currentBed.width_inches}"x{currentBed.length_inches}" - {gridCols} cols x {gridRows} rows ({currentBed.plant_spacing_inches || 12}" spacing)</p>
+                    <p className="text-sm text-muted">{Math.round(currentBed.width_inches * 2.54)} × {Math.round(currentBed.length_inches * 2.54)} cm - {gridCols} cols x {gridRows} rows ({Math.round((currentBed.plant_spacing_inches || 12) * 2.54)} cm spacing)</p>
                   </div>
                   <button onClick={() => setShowAddPlanting(true)} className="px-3 py-1.5 bg-green-600/80 hover:bg-green-600 rounded text-sm text-white flex items-center gap-1">
                     <Plus className="w-3 h-3" /> Add Plant
@@ -1279,12 +1283,12 @@ function LayoutTab() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm text-secondary mb-1">Width (inches)</label>
-                  <input type="number" value={bedForm.width_inches} onChange={(e) => setBedForm({ ...bedForm, width_inches: parseInt(e.target.value) || 48 })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
+                  <label className="block text-sm text-secondary mb-1">Width (cm)</label>
+                  <input type="number" value={bedForm.width_cm} onChange={(e) => setBedForm({ ...bedForm, width_cm: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
                 </div>
                 <div>
-                  <label className="block text-sm text-secondary mb-1">Length (inches)</label>
-                  <input type="number" value={bedForm.length_inches} onChange={(e) => setBedForm({ ...bedForm, length_inches: parseInt(e.target.value) || 96 })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
+                  <label className="block text-sm text-secondary mb-1">Length (cm)</label>
+                  <input type="number" value={bedForm.length_cm} onChange={(e) => setBedForm({ ...bedForm, length_cm: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
                 </div>
               </div>
             </div>

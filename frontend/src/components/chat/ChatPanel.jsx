@@ -460,7 +460,7 @@ function ChatPanel({ isOpen, onClose, onUnreadCountChange }) {
                         </span>
                         {insight.created_at && (
                           <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                            {new Date(insight.created_at).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
+                            {new Date(insight.created_at).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })}
                           </span>
                         )}
                       </div>

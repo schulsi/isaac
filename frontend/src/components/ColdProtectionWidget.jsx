@@ -1,3 +1,4 @@
+import { celsius, metric } from '../units'
 import React, { useState, useEffect } from 'react'
 import { Snowflake, PawPrint, Check, X } from 'lucide-react'
 import { getColdProtection, getAnimalsNeedingBlanket } from '../services/api'
@@ -8,7 +9,7 @@ const getTodayKey = (timezone) => {
   try {
     // Format date in the configured timezone
     const formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone || 'America/New_York',
+      timeZone: timezone || 'Europe/Berlin',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit'
@@ -23,7 +24,7 @@ const getTodayKey = (timezone) => {
 
 function ColdProtectionWidget({ onAcknowledge }) {
   const { getSetting } = useSettings()
-  const timezone = getSetting('timezone', 'America/New_York')
+  const timezone = getSetting('timezone', 'Europe/Berlin')
 
   const [plantData, setPlantData] = useState(null)
   const [animals, setAnimals] = useState([])
@@ -64,7 +65,7 @@ function ColdProtectionWidget({ onAcknowledge }) {
         setPlantData(plantResponse.data)
 
         // If we have a forecast low, check for animals needing blankets
-        if (plantResponse.data?.forecast_low) {
+        if (plantResponse.data?.forecast_low != null) {
           try {
             const animalResponse = await getAnimalsNeedingBlanket(plantResponse.data.forecast_low)
             setAnimals(animalResponse.data || [])
@@ -94,7 +95,7 @@ function ColdProtectionWidget({ onAcknowledge }) {
           id: 'cold-protection',
           type: 'cold',
           title: `Cold Protection: ${plantData.plants.length} plants`,
-          message: `Low: ${plantData.forecast_low}°F`,
+          message: `Low: ${metric(celsius(plantData.forecast_low))} °C`,
           plants: plantData.plants
         })
       }
@@ -103,7 +104,7 @@ function ColdProtectionWidget({ onAcknowledge }) {
           id: 'blanket-needed',
           type: 'blanket',
           title: `Blanket Needed: ${animals.length} animal${animals.length > 1 ? 's' : ''}`,
-          message: plantData?.forecast_low ? `Low: ${plantData.forecast_low}°F` : '',
+          message: plantData?.forecast_low != null ? `Low: ${metric(celsius(plantData.forecast_low))} °C` : '',
           animals: animals
         })
       }
@@ -148,7 +149,7 @@ function ColdProtectionWidget({ onAcknowledge }) {
               Cold Protection: {plantData.plants.length} plants
             </span>
             <span className="text-xs" style={{ color: coldColors.text, opacity: 0.7 }}>
-              (Low: {plantData.forecast_low}°F)
+              (Low: {metric(celsius(plantData.forecast_low))} °C)
             </span>
             <div className="flex-1" />
             <button
@@ -173,7 +174,7 @@ function ColdProtectionWidget({ onAcknowledge }) {
                 className={`text-xs ${coldColors.chip} px-2 py-0.5 rounded`}
                 style={{ color: coldColors.text }}
               >
-                {plant.name} ({plant.min_temp}°)
+                {plant.name} ({metric(celsius(plant.min_temp))} °C)
               </span>
             ))}
           </div>
@@ -188,9 +189,9 @@ function ColdProtectionWidget({ onAcknowledge }) {
             <span className="text-sm font-medium" style={{ color: blanketColors.text }}>
               Blanket Needed: {animals.length} animal{animals.length > 1 ? 's' : ''}
             </span>
-            {plantData?.forecast_low && (
+            {plantData?.forecast_low != null && (
               <span className="text-xs" style={{ color: blanketColors.text, opacity: 0.7 }}>
-                (Low: {plantData.forecast_low}°F)
+                (Low: {metric(celsius(plantData.forecast_low))} °C)
               </span>
             )}
             <div className="flex-1" />
@@ -216,7 +217,7 @@ function ColdProtectionWidget({ onAcknowledge }) {
                 className={`text-xs ${blanketColors.chip} px-2 py-0.5 rounded`}
                 style={{ color: blanketColors.text }}
               >
-                {animal.name} {animal.color ? `(${animal.color})` : ''} - blanket below {animal.needs_blanket_below}°
+                {animal.name} {animal.color ? `(${animal.color})` : ''} - blanket below {metric(celsius(animal.needs_blanket_below))} °C
               </span>
             ))}
           </div>

@@ -8,7 +8,7 @@ import {
 import { getAvailableModules, completeSetupWizard } from '../services/api'
 
 const TIMEZONES = [
-  { value: 'America/New_York', label: 'Eastern Time (ET)' },
+  { value: 'Europe/Berlin', label: 'Germany (CET/CEST)' },
   { value: 'America/Chicago', label: 'Central Time (CT)' },
   { value: 'America/Denver', label: 'Mountain Time (MT)' },
   { value: 'America/Los_Angeles', label: 'Pacific Time (PT)' },
@@ -30,9 +30,9 @@ function SetupWizard() {
   // Form state
   const [formData, setFormData] = useState({
     farm_name: '',
-    timezone: 'America/New_York',
-    latitude: 40.7128,
-    longitude: -74.0060,
+    timezone: 'Europe/Berlin',
+    latitude: 48.0764,
+    longitude: 7.7248,
     usda_zone: '',
     admin_username: '',
     admin_password: '',
@@ -264,7 +264,7 @@ function SetupWizard() {
             value={formData.latitude}
             onChange={(e) => updateField('latitude', e.target.value)}
             className="w-full px-4 py-3 bg-surface-soft border border rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-farm-green"
-            placeholder="40.7128"
+            placeholder="48.0764"
           />
         </div>
         <div>
@@ -277,7 +277,7 @@ function SetupWizard() {
             value={formData.longitude}
             onChange={(e) => updateField('longitude', e.target.value)}
             className="w-full px-4 py-3 bg-surface-soft border border rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-farm-green"
-            placeholder="-74.0060"
+            placeholder="7.7248"
           />
         </div>
       </div>
@@ -294,7 +294,7 @@ function SetupWizard() {
           value={formData.usda_zone}
           onChange={(e) => updateField('usda_zone', e.target.value)}
           className="w-full px-4 py-3 bg-surface-soft border border rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-farm-green"
-          placeholder="e.g., 9b"
+          placeholder="e.g., 7b"
         />
         <p className="text-xs text-muted mt-1">
           Find your zone at planthardiness.ars.usda.gov

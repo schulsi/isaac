@@ -631,7 +631,7 @@ function ToDo({ listId } = {}) {
                     {todo.due_date && (
                       <span className="flex items-center gap-1">
                         <Calendar className="w-4 h-4" />
-                        {format(parseISO(todo.due_date), 'MM/dd/yyyy')}
+                        {format(parseISO(todo.due_date), 'dd.MM.yyyy')}
                       </span>
                     )}
                     {todo.due_time && <span>🕐 {formatTime(todo.due_time)}</span>}

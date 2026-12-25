@@ -224,7 +224,7 @@ function DailyCheckinModal({ members, onClose, onSuccess }) {
             <div className="relative">
               <div className="flex items-center bg-surface-soft border border rounded px-3 py-2 text-white">
                 {inputDate
-                  ? new Date(inputDate + 'T00:00:00').toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+                  ? new Date(inputDate + 'T00:00:00').toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })
                   : 'Select date'}
               </div>
               <input

@@ -1,14 +1,19 @@
 """
 Weather Integration Service
 - Ambient Weather Network for current conditions
-- National Weather Service API for forecasts
+- DWD ICON via Open-Meteo for forecasts
 
 Settings are loaded from the database with fallback to config for backwards compatibility.
 """
 
+import asyncio
+import time
+from itertools import groupby
+from zoneinfo import ZoneInfo
+from models.database import async_session
 import httpx
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, List, Any, Tuple
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +24,8 @@ from models.weather import WeatherReading, WeatherAlert, AlertSeverity
 from models.settings import AppSetting
 
 
+BERLIN = ZoneInfo("Europe/Berlin")
+
 # Default thresholds (mirrors routers/settings.py)
 DEFAULT_THRESHOLDS = {
     "frost_warning_temp": 35.0,
@@ -26,6 +33,7 @@ DEFAULT_THRESHOLDS = {
     "heat_warning_temp": 95.0,
     "wind_warning_speed": 25.0,
     "rain_warning_inches": 2.0,
+    "cold_protection_buffer": 7.0,
 }
 
 
@@ -105,187 +113,156 @@ async def get_awn_keys_from_db(db: AsyncSession) -> Tuple[Optional[str], Optiona
     return api_key, app_key
 
 
-class NWSForecastService:
-    """National Weather Service API for forecasts"""
+def condition(code):
+    if code is None:
+        return "Unknown"
+    if code >= 95:
+        return "Thunderstorm"
+    if code in (85, 86) or 71 <= code <= 77:
+        return "Snow"
+    if code in (56, 57, 66, 67):
+        return "Freezing rain"
+    if code >= 80:
+        return "Rain showers"
+    if code >= 61:
+        return "Rain"
+    if code >= 51:
+        return "Drizzle"
+    if code >= 45:
+        return "Fog"
+    return {0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy"}.get(code, "Unknown")
 
-    BASE_URL = "https://api.weather.gov"
 
-    def __init__(self):
-        self._client: Optional[httpx.AsyncClient] = None
-        self._grid_cache: Optional[Dict[str, str]] = None
+def fahrenheit(celsius):
+    # The existing sensor data, alerts and plant thresholds use °F.
+    return round(celsius * 1.8 + 32, 2)
 
-    async def get_client(self) -> httpx.AsyncClient:
-        if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(
-                timeout=30.0,
-                follow_redirects=True,
-                headers={"User-Agent": "(Isaac Farm Assistant, contact@example.com)"}
-            )
-        return self._client
 
-    async def get_grid_info(self, lat: float, lon: float) -> Optional[Dict[str, str]]:
-        """Get NWS grid point info for coordinates"""
-        if self._grid_cache:
-            return self._grid_cache
+class DWDForecastService:
+    """DWD ICON via Open-Meteo and official DWD municipal warnings."""
 
-        client = await self.get_client()
-        try:
-            response = await client.get(f"{self.BASE_URL}/points/{lat},{lon}")
-            response.raise_for_status()
-            data = response.json()
+    _cache = {}
+    _locks = {"forecast": asyncio.Lock(), "warnings": asyncio.Lock()}
 
-            self._grid_cache = {
-                "office": data["properties"]["gridId"],
-                "gridX": data["properties"]["gridX"],
-                "gridY": data["properties"]["gridY"],
-                "forecast_url": data["properties"]["forecast"],
-                "forecast_hourly_url": data["properties"]["forecastHourly"],
-                "observation_stations_url": data["properties"]["observationStations"],
+    async def _fetch(self, kind, lat=None, lon=None):
+        if lat is None or lon is None:
+            async with async_session() as db:
+                lat, lon = await get_location_from_db(db)
+        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return None
+        if kind == "warnings":
+            url = "https://maps.dwd.de/geoserver/dwd/ows"
+            params = {
+                "service": "WFS", "version": "2.0.0", "request": "GetFeature",
+                "typeNames": "dwd:Warnungen_Gemeinden", "outputFormat": "application/json",
+                "propertyName": "HEADLINE,DESCRIPTION,INSTRUCTION,ONSET,EXPIRES,SEVERITY,NAME",
+                # WFS 2.0 uses EPSG:4326 latitude first for this DWD layer.
+                "CQL_FILTER": f"INTERSECTS(THE_GEOM,POINT({float(lat)} {float(lon)}))",
             }
-            return self._grid_cache
-        except Exception as e:
-            logger.error(f"Failed to get NWS grid info: {e}")
+        else:
+            url = "https://api.open-meteo.com/v1/dwd-icon"
+            params = {
+                "latitude": lat, "longitude": lon, "timezone": "Europe/Berlin",
+                "timeformat": "unixtime", "forecast_days": 6,
+                "current": "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code",
+                "hourly": "temperature_2m,weather_code,precipitation_probability,precipitation,is_day,wind_speed_10m",
+                "daily": "weather_code,temperature_2m_max,temperature_2m_min,wind_speed_10m_max,precipitation_probability_max",
+            }
+        async with self._locks[kind]:
+            cached = self._cache.get(kind)
+            if cached and cached[0] == (lat, lon) and cached[1] > time.monotonic():
+                return cached[2]
+            try:
+                async with httpx.AsyncClient(timeout=20 if kind == "warnings" else 8) as client:
+                    response = await client.get(url, params=params)
+                    response.raise_for_status()
+                    data = response.json()
+                if kind == "warnings":
+                    data = [item["properties"] for item in data["features"]]
+                elif not all(data.get(k) for k in ("current", "daily", "hourly")):
+                    raise ValueError("Incomplete forecast")
+            except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
+                logger.warning(f"DWD {kind} unavailable: {type(exc).__name__}")
+                return None
+            self._cache[kind] = ((lat, lon), time.monotonic() + 300, data)
+            return data
+
+    async def get_warnings(self):
+        return await self._fetch("warnings")
+
+    async def get_current_observation(self, lat=None, lon=None):
+        data = await self._fetch("forecast", lat, lon)
+        if not data:
             return None
-
-    async def get_forecast(self, lat: float = None, lon: float = None) -> Optional[List[Dict[str, Any]]]:
-        """Get 7-day forecast from NWS"""
-        # Fall back to config settings if not provided (used when called without DB)
-        lat = lat or config_settings.latitude
-        lon = lon or config_settings.longitude
-
-        if not lat or not lon:
-            logger.warning("Location not configured - cannot get forecast")
+        c, h = data["current"], data["hourly"]
+        if c.get("temperature_2m") is None:
             return None
+        wind = c.get("wind_direction_10m")
+        rain = [v for t, v in zip(h["time"], h["precipitation"])
+                if data["daily"]["time"][0] < t <= c["time"] and v is not None]
+        return {
+            "source": "dwd-icon", "timestamp": datetime.fromtimestamp(c["time"], timezone.utc).isoformat(),
+            "temp_outdoor": fahrenheit(c["temperature_2m"]),
+            "feels_like": fahrenheit(c["apparent_temperature"]) if c.get("apparent_temperature") is not None else None,
+            "humidity_outdoor": c.get("relative_humidity_2m"),
+            "wind_speed": c["wind_speed_10m"] / 1.609344 if c.get("wind_speed_10m") is not None else None,
+            "wind_direction": ("N", "NE", "E", "SE", "S", "SW", "W", "NW")[round(wind / 45) % 8] if wind is not None else None,
+            "high": fahrenheit(data["daily"]["temperature_2m_max"][0]) if data["daily"]["temperature_2m_max"][0] is not None else None,
+            "low": fahrenheit(data["daily"]["temperature_2m_min"][0]) if data["daily"]["temperature_2m_min"][0] is not None else None,
+            "rain_today": sum(rain) / 25.4 if rain else None,
+            "text_description": condition(c["weather_code"]),
+        }
 
-        grid = await self.get_grid_info(lat, lon)
-        if not grid:
+    async def get_forecast_simple(self, lat=None, lon=None):
+        data = await self._fetch("forecast", lat, lon)
+        if not data:
             return None
-
-        client = await self.get_client()
-        try:
-            response = await client.get(grid["forecast_url"])
-            response.raise_for_status()
-            data = response.json()
-
-            forecasts = []
-            periods = data["properties"]["periods"]
-
-            # NWS returns day/night periods, we'll pair them
-            for i, period in enumerate(periods[:10]):  # 5 days (day + night)
-                # Extract precipitation probability (NWS returns as {"unitCode": "...", "value": X} or null)
-                precip_prob = period.get("probabilityOfPrecipitation")
-                rain_chance = 0
-                if precip_prob and isinstance(precip_prob, dict):
-                    rain_chance = precip_prob.get("value") or 0
-
-                forecasts.append({
-                    "name": period["name"],
-                    "temperature": period["temperature"],
-                    "temperature_unit": period["temperatureUnit"],
-                    "wind_speed": period["windSpeed"],
-                    "wind_direction": period["windDirection"],
-                    "short_forecast": period["shortForecast"],
-                    "detailed_forecast": period["detailedForecast"],
-                    "is_daytime": period["isDaytime"],
-                    "icon": period["icon"],
-                    "start_time": period["startTime"],
-                    "end_time": period["endTime"],
-                    "rain_chance": rain_chance,
-                })
-
-            return forecasts
-        except Exception as e:
-            logger.error(f"Failed to get NWS forecast: {e}")
-            return None
-
-    async def get_forecast_simple(self, lat: float = None, lon: float = None) -> Optional[List[Dict[str, Any]]]:
-        """Get simplified 5-day forecast (one entry per day)"""
-        forecasts = await self.get_forecast(lat, lon)
-        if not forecasts:
-            return None
-
-        # Group into days (combine day/night into single day entry)
+        d = data["daily"]
         days = []
-        i = 0
-        while i < len(forecasts) and len(days) < 5:
-            period = forecasts[i]
-
-            day_entry = {
-                "name": period["name"].replace(" Night", "").replace("Tonight", "Today"),
-                "high": None,
-                "low": None,
-                "forecast": period["short_forecast"],
-                "wind": period["wind_speed"],
-                "icon": period["icon"],
-                "rain_chance": period.get("rain_chance", 0),
-            }
-
-            if period["is_daytime"]:
-                day_entry["high"] = period["temperature"]
-                # Check if next period is night
-                if i + 1 < len(forecasts) and not forecasts[i + 1]["is_daytime"]:
-                    day_entry["low"] = forecasts[i + 1]["temperature"]
-                    # Take max rain chance from day and night periods
-                    night_rain = forecasts[i + 1].get("rain_chance", 0)
-                    day_entry["rain_chance"] = max(day_entry["rain_chance"], night_rain)
-                    i += 1
-            else:
-                day_entry["low"] = period["temperature"]
-                # If starting with night, this is "Tonight"
-                day_entry["name"] = "Tonight"
-
-            days.append(day_entry)
-            i += 1
-
+        for i, stamp in enumerate(d["time"][:5]):
+            date = datetime.fromtimestamp(stamp, BERLIN)
+            high, low = d["temperature_2m_max"][i], d["temperature_2m_min"][i]
+            wind = d["wind_speed_10m_max"][i]
+            days.append({
+                "name": date.strftime("%a"), "high": fahrenheit(high) if high is not None else None,
+                "low": fahrenheit(low) if low is not None else None,
+                "forecast": condition(d["weather_code"][i]), "icon": "",
+                "wind": f"{wind:g} km/h" if wind is not None else "",
+                "rain_chance": d["precipitation_probability_max"][i] or 0,
+            })
         return days
 
-    async def get_hourly_forecast(self, lat: float = None, lon: float = None) -> Optional[List[Dict[str, Any]]]:
-        """Get hourly forecast from NWS (up to 156 hours)"""
-        lat = lat or config_settings.latitude
-        lon = lon or config_settings.longitude
-
-        if not lat or not lon:
-            logger.warning("Location not configured - cannot get hourly forecast")
+    async def get_hourly_forecast(self, lat=None, lon=None):
+        data = await self._fetch("forecast", lat, lon)
+        if not data:
             return None
+        h = data["hourly"]
+        start = data["current"]["time"] // 3600 * 3600
+        return [{
+            "start_time": datetime.fromtimestamp(t, BERLIN).isoformat(),
+            "temperature": fahrenheit(h["temperature_2m"][i]),
+            "short_forecast": condition(h["weather_code"][i]),
+            "rain_chance": h["precipitation_probability"][i] or 0,
+            "is_daytime": bool(h["is_day"][i]),
+            "wind_speed": h["wind_speed_10m"][i],
+        } for i, t in enumerate(h["time"]) if t >= start and h["temperature_2m"][i] is not None][:48]
 
-        grid = await self.get_grid_info(lat, lon)
-        if not grid or "forecast_hourly_url" not in grid:
-            return None
-
-        client = await self.get_client()
-        try:
-            response = await client.get(grid["forecast_hourly_url"])
-            response.raise_for_status()
-            data = response.json()
-
-            forecasts = []
-            periods = data["properties"]["periods"]
-
-            for period in periods[:48]:  # Next 48 hours
-                precip_prob = period.get("probabilityOfPrecipitation")
-                rain_chance = 0
-                if precip_prob and isinstance(precip_prob, dict):
-                    rain_chance = precip_prob.get("value") or 0
-
-                forecasts.append({
-                    "start_time": period["startTime"],
-                    "temperature": period["temperature"],
-                    "short_forecast": period["shortForecast"],
-                    "rain_chance": rain_chance,
-                    "wind_speed": period["windSpeed"],
-                    "is_daytime": period["isDaytime"],
-                })
-
-            return forecasts
-        except Exception as e:
-            logger.error(f"Failed to get NWS hourly forecast: {e}")
-            return None
+    async def get_forecast(self, lat=None, lon=None):
+        # Cold protection needs the upcoming night's low, including after midnight.
+        hourly = await self.get_hourly_forecast(lat, lon)
+        periods = []
+        for daytime, hours in groupby(hourly or [], key=lambda row: row["is_daytime"]):
+            rows = list(hours)
+            end = datetime.fromisoformat(rows[-1]["start_time"]) + timedelta(hours=1)
+            periods.append({**rows[0], "end_time": end.isoformat(), "temperature_unit": "F",
+                            "temperature": (max if daytime else min)(r["temperature"] for r in rows)})
+        return periods
 
     async def get_rain_forecast(self, lat: float = None, lon: float = None) -> Dict[str, Any]:
         """
         Analyze hourly forecast to determine when rain is expected.
         Returns info about upcoming rain or clear conditions.
-        Uses start_time from NWS periods for accurate time calculation.
+        Uses start_time from hourly periods for accurate time calculation.
         """
         hourly = await self.get_hourly_forecast(lat, lon)
         if not hourly:
@@ -351,96 +328,6 @@ class NWSForecastService:
             "message": f"Rain in {hours_until}hr ({rain_hour['rain_chance']}%)"
         }
 
-    async def get_current_observation(self, lat: float = None, lon: float = None) -> Optional[Dict[str, Any]]:
-        """
-        Get current weather observation from nearest NWS station.
-        Used as fallback when Ambient Weather is not configured.
-        """
-        lat = lat or config_settings.latitude
-        lon = lon or config_settings.longitude
-
-        if not lat or not lon:
-            logger.warning("Location not configured - cannot get observations")
-            return None
-
-        grid = await self.get_grid_info(lat, lon)
-        if not grid or "observation_stations_url" not in grid:
-            return None
-
-        client = await self.get_client()
-        try:
-            # Get list of observation stations
-            response = await client.get(grid["observation_stations_url"])
-            response.raise_for_status()
-            stations_data = response.json()
-
-            stations = stations_data.get("features", [])
-            if not stations:
-                logger.warning("No NWS observation stations found")
-                return None
-
-            # Get latest observation from first (nearest) station
-            station_id = stations[0]["properties"]["stationIdentifier"]
-            obs_url = f"{self.BASE_URL}/stations/{station_id}/observations/latest"
-
-            response = await client.get(obs_url)
-            response.raise_for_status()
-            obs_data = response.json()
-
-            props = obs_data.get("properties", {})
-
-            # Helper to extract value from NWS format ({"value": X, "unitCode": "..."} or null)
-            def get_value(data, key, default=None):
-                val = data.get(key)
-                if val is None:
-                    return default
-                if isinstance(val, dict):
-                    return val.get("value", default)
-                return val
-
-            # Convert Celsius to Fahrenheit
-            def c_to_f(c):
-                if c is None:
-                    return None
-                return round(c * 9/5 + 32, 1)
-
-            # Convert m/s to mph
-            def ms_to_mph(ms):
-                if ms is None:
-                    return None
-                return round(ms * 2.237, 1)
-
-            # Convert Pa to inHg
-            def pa_to_inhg(pa):
-                if pa is None:
-                    return None
-                return round(pa * 0.0002953, 2)
-
-            temp_c = get_value(props, "temperature")
-            dewpoint_c = get_value(props, "dewpoint")
-            wind_ms = get_value(props, "windSpeed")
-            gust_ms = get_value(props, "windGust")
-            pressure_pa = get_value(props, "barometricPressure")
-
-            return {
-                "source": "nws",
-                "station": station_id,
-                "timestamp": props.get("timestamp"),
-                "temp_outdoor": c_to_f(temp_c),
-                "humidity_outdoor": get_value(props, "relativeHumidity"),
-                "dew_point": c_to_f(dewpoint_c),
-                "wind_speed": ms_to_mph(wind_ms),
-                "wind_gust": ms_to_mph(gust_ms),
-                "wind_direction": get_value(props, "windDirection"),
-                "pressure_relative": pa_to_inhg(pressure_pa),
-                "text_description": props.get("textDescription"),
-            }
-
-        except Exception as e:
-            logger.error(f"Failed to get NWS observation: {e}")
-            return None
-
-
 class WeatherService:
     """Service for fetching and processing Ambient Weather data"""
 
@@ -476,7 +363,7 @@ class WeatherService:
     async def fetch_current_weather(self) -> Optional[Dict[str, Any]]:
         """Fetch current weather from Ambient Weather API"""
         if not self.api_key or not self.app_key:
-            logger.debug("Ambient Weather API keys not configured - using NWS forecast only")
+            logger.debug("Ambient Weather API keys not configured - using DWD forecast only")
             return None
 
         client = await self.get_client()
@@ -554,7 +441,7 @@ class WeatherService:
         db.add(reading)
         await db.commit()
         await db.refresh(reading)
-        logger.info(f"Saved weather reading: {reading.temp_outdoor}°F at {reading.reading_time}")
+        logger.info(f"Saved weather reading at {reading.reading_time}")
         return reading
 
     async def get_latest_reading(self, db: AsyncSession) -> Optional[WeatherReading]:
@@ -606,7 +493,7 @@ class WeatherService:
                 alert_type=alert_type,
                 severity=severity,
                 title=f"{'Freeze' if severity == AlertSeverity.CRITICAL else 'Frost'} Warning",
-                message=f"Temperature has dropped to {reading.temp_outdoor}°F. "
+                message=f"Temperature has dropped to {(reading.temp_outdoor - 32) / 1.8:.1f} °C. "
                 f"Protect frost-sensitive plants!",
                 trigger_value=reading.temp_outdoor,
                 threshold_value=frost_temp,
@@ -622,7 +509,7 @@ class WeatherService:
                 alert_type="heat_warning",
                 severity=AlertSeverity.WARNING,
                 title="Extreme Heat Warning",
-                message=f"Temperature has reached {reading.temp_outdoor}°F. "
+                message=f"Temperature has reached {(reading.temp_outdoor - 32) / 1.8:.1f} °C. "
                 f"Ensure animals have shade and water.",
                 trigger_value=reading.temp_outdoor,
                 threshold_value=heat_temp,
@@ -638,7 +525,7 @@ class WeatherService:
                 alert_type="wind_warning",
                 severity=AlertSeverity.WARNING,
                 title="High Wind Warning",
-                message=f"Wind gusts reaching {reading.wind_gust} mph.",
+                message=f"Wind gusts reaching {reading.wind_gust * 1.609344:.1f} km/h.",
                 trigger_value=reading.wind_gust,
                 threshold_value=wind_speed,
                 recommended_actions="Secure loose items. Check that animal shelters are stable. "
@@ -653,7 +540,7 @@ class WeatherService:
                 alert_type="heavy_rain",
                 severity=AlertSeverity.INFO,
                 title="Heavy Rain",
-                message=f"Daily rainfall has reached {reading.rain_daily} inches.",
+                message=f"Daily rainfall has reached {reading.rain_daily * 25.4:.1f} mm.",
                 trigger_value=reading.rain_daily,
                 threshold_value=rain_inches,
                 recommended_actions="Skip watering today. Check for standing water. "

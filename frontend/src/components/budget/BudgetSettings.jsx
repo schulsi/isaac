@@ -297,7 +297,7 @@ function PotsSection({ categories, onRefresh }) {
     }
   }
 
-  const formatCurrency = (amount) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount)
+  const formatCurrency = (amount) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(amount)
 
   return (
     <div className="rounded-xl p-4" style={{ backgroundColor: 'var(--color-bg-surface)', border: '1px solid var(--color-border-default)' }}>
@@ -450,7 +450,7 @@ function CategoriesSection({ categories, onRefresh }) {
     }
   }
 
-  const formatCurrency = (amount) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount)
+  const formatCurrency = (amount) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(amount)
 
   return (
     <div className="rounded-xl p-4" style={{ backgroundColor: 'var(--color-bg-surface)', border: '1px solid var(--color-border-default)' }}>
@@ -621,7 +621,7 @@ function IncomeSection({ incomes, accounts, onRefresh }) {
     }
   }
 
-  const formatCurrency = (amount) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount)
+  const formatCurrency = (amount) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(amount)
 
   const isWeeklyType = form.frequency === 'weekly' || form.frequency === 'biweekly'
 
@@ -918,7 +918,7 @@ function PayPeriodSection() {
   }
 
   const refDate = periodInfo?.reference_date ? new Date(periodInfo.reference_date + 'T12:00:00') : null
-  const formattedDate = refDate ? refDate.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : 'Unknown'
+  const formattedDate = refDate ? refDate.toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' }) : 'Unknown'
 
   return (
     <div className="rounded-xl p-4" style={{ backgroundColor: 'var(--color-bg-surface)' }}>

@@ -52,10 +52,10 @@ const DAY_OPTIONS = [
 ]
 
 /**
- * MM/DD/YYYY date input component
- * Takes value in ISO format (YYYY-MM-DD) and displays as MM/DD/YYYY
+ * DD.MM.YYYY date input component
+ * Takes value in ISO format (YYYY-MM-DD) and displays as DD.MM.YYYY
  */
-function DateInputMMDDYYYY({ value, onChange, required = false, min = null, className = '' }) {
+function DateInputDDMMYYYY({ value, onChange, required = false, min = null, className = '' }) {
   // Parse ISO date to components
   const parseDate = (dateStr) => {
     if (!dateStr) {
@@ -82,18 +82,18 @@ function DateInputMMDDYYYY({ value, onChange, required = false, min = null, clas
   }
 
   const months = [
-    { value: '01', label: 'Jan' },
-    { value: '02', label: 'Feb' },
-    { value: '03', label: 'Mar' },
-    { value: '04', label: 'Apr' },
-    { value: '05', label: 'May' },
-    { value: '06', label: 'Jun' },
-    { value: '07', label: 'Jul' },
-    { value: '08', label: 'Aug' },
-    { value: '09', label: 'Sep' },
-    { value: '10', label: 'Oct' },
-    { value: '11', label: 'Nov' },
-    { value: '12', label: 'Dec' },
+    { value: '01', label: '01' },
+    { value: '02', label: '02' },
+    { value: '03', label: '03' },
+    { value: '04', label: '04' },
+    { value: '05', label: '05' },
+    { value: '06', label: '06' },
+    { value: '07', label: '07' },
+    { value: '08', label: '08' },
+    { value: '09', label: '09' },
+    { value: '10', label: '10' },
+    { value: '11', label: '11' },
+    { value: '12', label: '12' },
   ]
   const days = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'))
   const currentYear = new Date().getFullYear()
@@ -101,17 +101,6 @@ function DateInputMMDDYYYY({ value, onChange, required = false, min = null, clas
 
   return (
     <div className={`flex gap-1 ${className}`}>
-      <select
-        value={month}
-        onChange={(e) => handleChange('month', e.target.value)}
-        required={required}
-        className="flex-1 px-2 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
-      >
-        {months.map(m => (
-          <option key={m.value} value={m.value}>{m.label}</option>
-        ))}
-      </select>
-      <span className="flex items-center text-muted">/</span>
       <select
         value={day}
         onChange={(e) => handleChange('day', e.target.value)}
@@ -122,7 +111,18 @@ function DateInputMMDDYYYY({ value, onChange, required = false, min = null, clas
           <option key={d} value={d}>{d}</option>
         ))}
       </select>
-      <span className="flex items-center text-muted">/</span>
+      <span className="flex items-center text-muted">.</span>
+      <select
+        value={month}
+        onChange={(e) => handleChange('month', e.target.value)}
+        required={required}
+        className="flex-1 px-2 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
+      >
+        {months.map(m => (
+          <option key={m.value} value={m.value}>{m.label}</option>
+        ))}
+      </select>
+      <span className="flex items-center text-muted">.</span>
       <select
         value={year}
         onChange={(e) => handleChange('year', e.target.value)}
@@ -143,7 +143,7 @@ function DateInputMMDDYYYY({ value, onChange, required = false, min = null, clas
  */
 function TimeInput({ value, onChange, className = '' }) {
   const { getSetting } = useSettings()
-  const timeFormat = getSetting('time_format', '12h')
+  const timeFormat = getSetting('time_format', '24h')
   const is12Hour = timeFormat === '12h'
 
   // Parse 24hr time to components
@@ -695,7 +695,7 @@ function EventModal({ event, defaultDate, projectedDate, preselectedEntity, defa
               <label className="block text-sm text-muted mb-1">
                 {isMultiDay ? 'Start Date' : 'Date'} {formData.task_type === 'event' ? '*' : ''}
               </label>
-              <DateInputMMDDYYYY
+              <DateInputDDMMYYYY
                 value={formData.due_date}
                 onChange={(date) => setFormData({ ...formData, due_date: date })}
                 required={formData.task_type === 'event'}
@@ -727,7 +727,7 @@ function EventModal({ event, defaultDate, projectedDate, preselectedEntity, defa
               <label className="block text-sm text-muted mb-1">
                 End Date *
               </label>
-              <DateInputMMDDYYYY
+              <DateInputDDMMYYYY
                 value={formData.end_date}
                 onChange={(date) => setFormData({ ...formData, end_date: date })}
                 required={true}

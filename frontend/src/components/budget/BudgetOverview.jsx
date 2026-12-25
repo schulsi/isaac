@@ -177,7 +177,7 @@ function BudgetOverview() {
 
   useEffect(() => { fetchData() }, [fetchData])
 
-  const fmt = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0)
+  const fmt = (n) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n || 0)
   const fmtAccounting = (n) => {
     const val = n || 0
     if (val < 0) return `(${fmt(Math.abs(val))})`

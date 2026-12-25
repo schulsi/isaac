@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
 import re
 
+from config import settings as defaults
 from models.database import get_db
 from models.settings import AppSetting
 from models.users import User
@@ -96,7 +97,7 @@ DEFAULT_SETTINGS = {
         "description": "Hide completed tasks from Today's Schedule on dashboard"
     },
     "time_format": {
-        "value": "12h",
+        "value": "24h",
         "description": "Time display format (12h or 24h)"
     },
     "theme": {
@@ -233,19 +234,19 @@ DEFAULT_SETTINGS = {
 
     # === Location Settings ===
     "timezone": {
-        "value": "America/New_York",
-        "description": "Your timezone (e.g., America/New_York, America/Los_Angeles)"
+        "value": str(defaults.timezone),
+        "description": "Your timezone (e.g., Europe/Berlin, America/Los_Angeles)"
     },
     "latitude": {
-        "value": "",
+        "value": str(defaults.latitude),
         "description": "Farm latitude for weather and sunrise/sunset calculations"
     },
     "longitude": {
-        "value": "",
+        "value": str(defaults.longitude),
         "description": "Farm longitude for weather and sunrise/sunset calculations"
     },
     "usda_zone": {
-        "value": "",
+        "value": str(defaults.usda_zone),
         "description": "USDA Hardiness Zone (e.g., 9b, 7a)"
     },
 
@@ -1645,14 +1646,14 @@ async def test_cold_protection_email(db: AsyncSession = Depends(get_db), admin: 
     logger.info(f"Test cold protection email requested by user {admin.username}")
     from models.plants import Plant
     from services.email import EmailService
-    from services.weather import NWSForecastService
+    from services.weather import DWDForecastService
 
     # Get buffer setting
     buffer_value = await get_setting(db, "cold_protection_buffer")
-    buffer_degrees = int(buffer_value) if buffer_value else 7
+    buffer_degrees = float(buffer_value) if buffer_value else 7
 
     # Get forecast
-    forecast_service = NWSForecastService()
+    forecast_service = DWDForecastService()
     forecast = await forecast_service.get_forecast_simple()
     forecast_low = None
     if forecast:
@@ -1957,7 +1958,7 @@ async def test_daily_digest(db: AsyncSession = Depends(get_db), admin: User = De
                     "type": "expired",
                     "member": member_name,
                     "item": content.item_name,
-                    "message": f"EXPIRED on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.gear_name})"
+                    "message": f"EXPIRED on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.gear_name})"
                 })
             elif content.expiration_date <= alert_threshold:
                 days_left = (content.expiration_date - datetime.now()).days
@@ -1965,7 +1966,7 @@ async def test_daily_digest(db: AsyncSession = Depends(get_db), admin: User = De
                     "type": "expiring",
                     "member": member_name,
                     "item": content.item_name,
-                    "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.gear_name})"
+                    "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.gear_name})"
                 })
 
     # Check for overdue training
@@ -1987,7 +1988,7 @@ async def test_daily_digest(db: AsyncSession = Depends(get_db), admin: User = De
             "type": "expired",
             "member": member_name,
             "item": f"Training: {training.name}",
-            "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%m/%d/%Y')})"
+            "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%d.%m.%Y')})"
         })
 
     # Check for overdue medical appointments
@@ -2010,7 +2011,7 @@ async def test_daily_digest(db: AsyncSession = Depends(get_db), admin: User = De
             "type": "expired",
             "member": member_name,
             "item": f"Appointment: {type_name}",
-            "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%m/%d/%Y')})"
+            "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%d.%m.%Y')})"
         })
 
     # If no real team alerts, use sample data to show format
@@ -2105,7 +2106,7 @@ async def test_gear_alerts(db: AsyncSession = Depends(get_db), admin: User = Dep
                     "type": "expired",
                     "member": member_name,
                     "item": content.item_name,
-                    "message": f"EXPIRED on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.gear_name})"
+                    "message": f"EXPIRED on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.gear_name})"
                 })
             elif content.expiration_date <= alert_threshold:
                 days_left = (content.expiration_date - datetime.now()).days
@@ -2113,7 +2114,7 @@ async def test_gear_alerts(db: AsyncSession = Depends(get_db), admin: User = Dep
                     "type": "expiring",
                     "member": member_name,
                     "item": content.item_name,
-                    "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.gear_name})"
+                    "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.gear_name})"
                 })
 
     # If no real gear alerts, use sample data to show email format
@@ -2179,7 +2180,7 @@ async def test_training_alerts(db: AsyncSession = Depends(get_db), admin: User =
             "type": "expired",
             "member": member_name,
             "item": training.name,
-            "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%m/%d/%Y')})"
+            "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%d.%m.%Y')})"
         })
 
     # If no real training alerts, use sample data to show email format
@@ -2245,7 +2246,7 @@ async def test_medical_alerts(db: AsyncSession = Depends(get_db), admin: User = 
             "type": "expired",
             "member": member_name,
             "item": type_name,
-            "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%m/%d/%Y')})"
+            "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%d.%m.%Y')})"
         })
 
     # If no real medical alerts, use sample data to show email format
@@ -2330,7 +2331,7 @@ async def test_team_alerts_digest(db: AsyncSession = Depends(get_db), admin: Use
                     "type": "expired",
                     "member": member_name,
                     "item": content.item_name,
-                    "message": f"EXPIRED on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.gear_name})"
+                    "message": f"EXPIRED on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.gear_name})"
                 })
             elif content.expiration_date <= alert_threshold:
                 days_left = (content.expiration_date - datetime.now()).days
@@ -2338,7 +2339,7 @@ async def test_team_alerts_digest(db: AsyncSession = Depends(get_db), admin: Use
                     "type": "expiring",
                     "member": member_name,
                     "item": content.item_name,
-                    "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.gear_name})"
+                    "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.gear_name})"
                 })
 
     # Check for overdue training
@@ -2360,7 +2361,7 @@ async def test_team_alerts_digest(db: AsyncSession = Depends(get_db), admin: Use
             "type": "expired",
             "member": member_name,
             "item": f"Training: {training.name}",
-            "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%m/%d/%Y')})"
+            "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%d.%m.%Y')})"
         })
 
     # Check for overdue medical appointments
@@ -2383,7 +2384,7 @@ async def test_team_alerts_digest(db: AsyncSession = Depends(get_db), admin: Use
             "type": "expired",
             "member": member_name,
             "item": f"Appointment: {type_name}",
-            "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%m/%d/%Y')})"
+            "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%d.%m.%Y')})"
         })
 
     total_alerts = len(gear_alerts) + len(training_alerts) + len(medical_alerts)

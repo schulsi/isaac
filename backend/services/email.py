@@ -14,6 +14,16 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
+def _euro(amount):
+    return f"{amount:,.2f} €".translate(str.maketrans(",.", ".,"))
+
+
+def _temperature(value):
+    if value in ("--", ""):
+        return "–"
+    return f"{(float(value) - 32) / 1.8:.1f} °C".replace(".", ",") if value is not None else "–"
+
+
 def _escape_html(text: str) -> str:
     """Escape HTML special characters to prevent XSS/injection in email bodies"""
     if text is None:
@@ -230,7 +240,7 @@ class EmailService:
         team_alerts: List[dict] = None,
     ) -> bool:
         """Send daily digest email with verse of the day, tasks, weather, and team alerts"""
-        subject = f"Daily Farm Digest - {datetime.now().strftime('%m/%d/%Y')}"
+        subject = f"Daily Farm Digest - {datetime.now().strftime('%d.%m.%Y')}"
 
         # Verse of the day section
         verse_section = ""
@@ -267,7 +277,7 @@ class EmailService:
         <body>
             <div class="header">
                 <h1>🌾 Isaac Daily Digest</h1>
-                <p>{datetime.now().strftime('%m/%d/%Y')}</p>
+                <p>{datetime.now().strftime('%d.%m.%Y')}</p>
             </div>
             {verse_section}
         """
@@ -280,11 +290,11 @@ class EmailService:
                 <h2>🌤️ Today's Forecast</h2>
                 <div class="weather">
                     <div class="weather-item">
-                        <div class="weather-value">{weather.get('high', '--')}°</div>
+                        <div class="weather-value">{_temperature(weather.get('high'))}</div>
                         <div class="weather-label">High</div>
                     </div>
                     <div class="weather-item">
-                        <div class="weather-value">{weather.get('low', '--')}°</div>
+                        <div class="weather-value">{_temperature(weather.get('low'))}</div>
                         <div class="weather-label">Low</div>
                     </div>
                     <div class="weather-item">
@@ -339,16 +349,12 @@ class EmailService:
             priority_map = {1: "high", 2: "medium", 3: "low"}
             for task in tasks:
                 priority_class = priority_map.get(task.get("priority", 2), "medium")
-                # Format time if present (convert 24h to 12h format)
+                # Format time if present
                 time_str = ""
                 if task.get("due_time"):
                     try:
                         hour, minute = map(int, task["due_time"].split(":"))
-                        period = "AM" if hour < 12 else "PM"
-                        display_hour = hour if hour <= 12 else hour - 12
-                        if display_hour == 0:
-                            display_hour = 12
-                        time_str = f'<span style="color:#666;margin-right:8px">{display_hour}:{minute:02d} {period}</span>'
+                        time_str = f'<span style="color:#666;margin-right:8px">{hour:02d}:{minute:02d}</span>'
                     except (ValueError, AttributeError):
                         pass
                 html += f"""
@@ -405,7 +411,7 @@ class EmailService:
                 <p>{_escape_html(alert.get('recommended_actions', 'Monitor conditions.'))}</p>
 
                 <p style="color: #666; font-size: 12px; margin-top: 30px;">
-                    Alert generated at {datetime.now().strftime('%I:%M %p on %m/%d/%Y')}
+                    Alert generated at {datetime.now().strftime('%H:%M on %d.%m.%Y')}
                 </p>
             </div>
         </body>
@@ -431,7 +437,7 @@ class EmailService:
             logger.error("No recipient specified for team alert email")
             return False
 
-        subject = f"Team {alert_type} Alerts - {datetime.now().strftime('%m/%d/%Y')}"
+        subject = f"Team {alert_type} Alerts - {datetime.now().strftime('%d.%m.%Y')}"
 
         # Choose icon and color based on alert type
         type_config = {
@@ -457,7 +463,7 @@ class EmailService:
         <body>
             <div class="header">
                 <h1>{config['icon']} Team {_escape_html(alert_type)} Alerts</h1>
-                <p>{datetime.now().strftime('%m/%d/%Y')}</p>
+                <p>{datetime.now().strftime('%d.%m.%Y')}</p>
             </div>
             <div class="section">
                 <p>The following {_escape_html(alert_type.lower())} items require attention:</p>
@@ -515,7 +521,7 @@ class EmailService:
             logger.info("No team alerts to send")
             return False
 
-        subject = f"⚠️ Team Alerts Digest - {len(all_alerts)} Items Need Attention - {datetime.now().strftime('%m/%d/%Y')}"
+        subject = f"⚠️ Team Alerts Digest - {len(all_alerts)} Items Need Attention - {datetime.now().strftime('%d.%m.%Y')}"
 
         html = f"""
         <html>
@@ -536,7 +542,7 @@ class EmailService:
         <body>
             <div class="header">
                 <h1>⚠️ Team Alerts Digest</h1>
-                <p>{datetime.now().strftime('%m/%d/%Y')}</p>
+                <p>{datetime.now().strftime('%d.%m.%Y')}</p>
             </div>
 
             <div class="section">
@@ -630,7 +636,7 @@ class EmailService:
 
         due_date = task.get("due_date", "Soon")
         if hasattr(due_date, "strftime"):
-            due_date = due_date.strftime("%m/%d/%Y")
+            due_date = due_date.strftime("%d.%m.%Y")
 
         html = f"""
         <html>
@@ -663,7 +669,7 @@ class EmailService:
         freeze_warning: dict = None,
     ) -> bool:
         """Send cold protection reminder email before sunset"""
-        subject = f"Cold Protection Needed Tonight - Low of {forecast_low}°F"
+        subject = f"Cold Protection Needed Tonight - Low of {_temperature(forecast_low)}"
 
         # Plant section
         plant_section_html = ""
@@ -673,7 +679,7 @@ class EmailService:
                 plant_list_html += f"""
                 <tr>
                     <td style="padding: 8px; border-bottom: 1px solid #eee;">{_escape_html(plant.get('name', 'Unknown'))}</td>
-                    <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: center;">{_escape_html(str(plant.get('min_temp', '--')))}°F</td>
+                    <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: center;">{_temperature(plant.get('min_temp'))}</td>
                     <td style="padding: 8px; border-bottom: 1px solid #eee;">{_escape_html(plant.get('location', '--'))}</td>
                 </tr>
                 """
@@ -712,7 +718,7 @@ class EmailService:
                 <tr>
                     <td style="padding: 8px; border-bottom: 1px solid #eee;">{_escape_html(animal.get('name', 'Unknown'))}{color_info}</td>
                     <td style="padding: 8px; border-bottom: 1px solid #eee;">{_escape_html(animal.get('animal_type', '--'))}</td>
-                    <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: center;">Below {_escape_html(str(animal.get('needs_blanket_below', '--')))}°F</td>
+                    <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: center;">Below {_temperature(animal.get('needs_blanket_below'))}</td>
                 </tr>
                 """
 
@@ -761,7 +767,7 @@ class EmailService:
             </div>
             <div style="padding: 20px;">
                 <p style="font-size: 18px; color: #1e40af; text-align: center; background: #eff6ff; padding: 15px; border-radius: 8px;">
-                    <strong>Tonight's forecast low: {forecast_low}°F</strong>
+                    <strong>Tonight's forecast low: {_temperature(forecast_low)}</strong>
                 </p>
 
                 {plant_section_html}
@@ -769,7 +775,7 @@ class EmailService:
                 {freeze_section_html}
 
                 <p style="color: #666; font-size: 12px; margin-top: 30px; text-align: center; border-top: 1px solid #eee; padding-top: 15px;">
-                    Reminder sent at {datetime.now().strftime('%I:%M %p')} (1 hour before sunset)
+                    Reminder sent at {datetime.now().strftime('%H:%M')} (1 hour before sunset)
                 </p>
             </div>
         </body>
@@ -813,7 +819,7 @@ class EmailService:
                 <td style="padding: 6px 12px; border-bottom: 1px solid #eee;">{ptype.title()}</td>
                 <td style="padding: 6px 12px; border-bottom: 1px solid #eee;">{method.replace('_', ' ').title()}</td>
                 <td style="padding: 6px 12px; border-bottom: 1px solid #eee;">{ref}</td>
-                <td style="padding: 6px 12px; border-bottom: 1px solid #eee; text-align: right;">{sign}${amount:,.2f}</td>
+                <td style="padding: 6px 12px; border-bottom: 1px solid #eee; text-align: right;">{sign}{_euro(amount)}</td>
             </tr>"""
 
         if not payment_rows:
@@ -841,11 +847,11 @@ class EmailService:
         if actual_weight or estimated_weight or price_per_pound:
             weight_rows = ""
             if estimated_weight:
-                weight_rows += f'<div><span style="color: #666;">Est. Weight:</span> {estimated_weight} lbs</div>'
+                weight_rows += f'<div><span style="color: #666;">Est. Weight:</span> {float(estimated_weight) * 0.45359237:.2f} kg</div>'
             if actual_weight:
-                weight_rows += f'<div><span style="color: #666;">Actual Weight:</span> {actual_weight} lbs</div>'
+                weight_rows += f'<div><span style="color: #666;">Actual Weight:</span> {float(actual_weight) * 0.45359237:.2f} kg</div>'
             if price_per_pound:
-                weight_rows += f'<div><span style="color: #666;">Price/lb:</span> ${price_per_pound:,.2f}</div>'
+                weight_rows += f'<div><span style="color: #666;">Price/kg:</span> {_euro(float(price_per_pound) / 0.45359237)}</div>'
             weight_section = f'<div style="margin-top: 8px; font-size: 13px;">{weight_rows}</div>'
 
         date_line = f"Order Date: {order_date}"
@@ -853,7 +859,7 @@ class EmailService:
             date_line += f" &nbsp;|&nbsp; Completed: {completed_date}"
 
         balance_color = "#c0392b" if balance > 0 else "#27ae60"
-        balance_label = f"Balance Due: ${balance:,.2f}" if balance > 0 else "PAID IN FULL"
+        balance_label = f"Balance Due: {_euro(balance)}" if balance > 0 else "PAID IN FULL"
 
         body = f"""
         <html>
@@ -910,8 +916,8 @@ class EmailService:
                 <div style="padding: 16px 24px;">
                     <div style="display: flex; justify-content: flex-end;">
                         <div style="text-align: right; font-size: 14px;">
-                            <div style="margin-bottom: 4px;"><span style="color: #666;">Order Total:</span> <strong>${total:,.2f}</strong></div>
-                            <div style="margin-bottom: 4px;"><span style="color: #666;">Total Paid:</span> <strong>${total_paid:,.2f}</strong></div>
+                            <div style="margin-bottom: 4px;"><span style="color: #666;">Order Total:</span> <strong>{_euro(total)}</strong></div>
+                            <div style="margin-bottom: 4px;"><span style="color: #666;">Total Paid:</span> <strong>{_euro(total_paid)}</strong></div>
                             <div style="font-size: 16px; font-weight: 700; color: {balance_color}; border-top: 2px solid #333; padding-top: 6px; margin-top: 4px;">
                                 {balance_label}
                             </div>
@@ -923,7 +929,7 @@ class EmailService:
 
                 <!-- Footer -->
                 <div style="background: #f8f9fa; padding: 12px 24px; text-align: center; font-size: 11px; color: #999;">
-                    Receipt generated on {datetime.now().strftime('%m/%d/%Y at %I:%M %p')}
+                    Receipt generated on {datetime.now().strftime('%d.%m.%Y at %H:%M')}
                 </div>
             </div>
         </body>
@@ -970,7 +976,7 @@ class EmailService:
         balance = order.get("balance_due", 0)
 
         balance_color = "#c0392b" if balance > 0 else "#27ae60"
-        balance_label = f"Balance Due: ${balance:,.2f}" if balance > 0 else "PAID IN FULL"
+        balance_label = f"Balance Due: {_euro(balance)}" if balance > 0 else "PAID IN FULL"
 
         body = f"""
         <html>
@@ -1010,7 +1016,7 @@ class EmailService:
                         </tr>
                         <tr style="background: #f8f9fa;">
                             <td style="padding: 12px 8px; color: #333; font-weight: 600;">Amount Received:</td>
-                            <td style="padding: 12px 8px; font-weight: 700; font-size: 18px; color: #27ae60;">{sign}${amount:,.2f}</td>
+                            <td style="padding: 12px 8px; font-weight: 700; font-size: 18px; color: #27ae60;">{sign}{_euro(amount)}</td>
                         </tr>
                     </table>
                 </div>
@@ -1019,8 +1025,8 @@ class EmailService:
                 <div style="padding: 16px 24px;">
                     <h3 style="margin: 0 0 8px 0; font-size: 14px; color: #333;">Order Summary</h3>
                     <div style="text-align: right; font-size: 14px;">
-                        <div style="margin-bottom: 4px;"><span style="color: #666;">Order Total:</span> <strong>${order_total:,.2f}</strong></div>
-                        <div style="margin-bottom: 4px;"><span style="color: #666;">Total Paid:</span> <strong>${total_paid:,.2f}</strong></div>
+                        <div style="margin-bottom: 4px;"><span style="color: #666;">Order Total:</span> <strong>{_euro(order_total)}</strong></div>
+                        <div style="margin-bottom: 4px;"><span style="color: #666;">Total Paid:</span> <strong>{_euro(total_paid)}</strong></div>
                         <div style="font-size: 16px; font-weight: 700; color: {balance_color}; border-top: 2px solid #333; padding-top: 6px; margin-top: 4px;">
                             {balance_label}
                         </div>
@@ -1029,7 +1035,7 @@ class EmailService:
 
                 <!-- Footer -->
                 <div style="background: #f8f9fa; padding: 12px 24px; text-align: center; font-size: 11px; color: #999;">
-                    Receipt generated on {datetime.now().strftime('%m/%d/%Y at %I:%M %p')}
+                    Receipt generated on {datetime.now().strftime('%d.%m.%Y at %H:%M')}
                 </div>
             </div>
         </body>
@@ -1102,8 +1108,8 @@ class EmailService:
                                     {f'<div style="color: #666; font-size: 12px;">{description}</div>' if description else ''}
                                 </td>
                                 <td style="padding: 8px 12px; text-align: center; border-bottom: 1px solid #eee;">{quantity:g} {unit}</td>
-                                <td style="padding: 8px 12px; text-align: right; border-bottom: 1px solid #eee;">${unit_price:,.2f}/{unit}</td>
-                                <td style="padding: 8px 12px; text-align: right; border-bottom: 1px solid #eee; font-weight: 600;">${total_price:,.2f}</td>
+                                <td style="padding: 8px 12px; text-align: right; border-bottom: 1px solid #eee;">{_euro(unit_price)}/{unit}</td>
+                                <td style="padding: 8px 12px; text-align: right; border-bottom: 1px solid #eee; font-weight: 600;">{_euro(total_price)}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -1113,7 +1119,7 @@ class EmailService:
                 <div style="padding: 16px 24px;">
                     <div style="display: flex; justify-content: flex-end;">
                         <div style="text-align: right; font-size: 18px; font-weight: 700; color: #27ae60;">
-                            Total: ${total_price:,.2f}
+                            Total: {_euro(total_price)}
                         </div>
                     </div>
                 </div>
@@ -1122,7 +1128,7 @@ class EmailService:
 
                 <!-- Footer -->
                 <div style="background: #f8f9fa; padding: 12px 24px; text-align: center; font-size: 11px; color: #999;">
-                    Receipt generated on {datetime.now().strftime('%m/%d/%Y at %I:%M %p')}
+                    Receipt generated on {datetime.now().strftime('%d.%m.%Y at %H:%M')}
                 </div>
             </div>
         </body>
@@ -1171,11 +1177,11 @@ class EmailService:
         if actual_weight or estimated_weight or price_per_pound:
             weight_rows = ""
             if estimated_weight:
-                weight_rows += f'<div><span style="color: #666;">Est. Weight:</span> {estimated_weight} lbs</div>'
+                weight_rows += f'<div><span style="color: #666;">Est. Weight:</span> {float(estimated_weight) * 0.45359237:.2f} kg</div>'
             if actual_weight:
-                weight_rows += f'<div><span style="color: #666;">Actual Weight:</span> {actual_weight} lbs</div>'
+                weight_rows += f'<div><span style="color: #666;">Actual Weight:</span> {float(actual_weight) * 0.45359237:.2f} kg</div>'
             if price_per_pound:
-                weight_rows += f'<div><span style="color: #666;">Price/lb:</span> ${price_per_pound:,.2f}</div>'
+                weight_rows += f'<div><span style="color: #666;">Price/kg:</span> {_euro(float(price_per_pound) / 0.45359237)}</div>'
             weight_section = f'<div style="margin-top: 8px; font-size: 13px;">{weight_rows}</div>'
 
         payment_section = ""
@@ -1213,15 +1219,15 @@ class EmailService:
                 {f'<div style="padding: 16px 24px; border-bottom: 1px solid #eee;"><div style="font-size: 14px; color: #333; white-space: pre-wrap;">{_escape_html(order.get("custom_message", ""))}</div></div>' if order.get("custom_message") else ''}
                 <div style="padding: 20px 24px; background: #f8f9fa;">
                     <div style="text-align: right; font-size: 14px;">
-                        <div style="margin-bottom: 6px;"><span style="color: #666;">Order Total:</span> <strong style="margin-left: 20px;">${total:,.2f}</strong></div>
-                        <div style="margin-bottom: 6px;"><span style="color: #666;">Total Paid:</span> <strong style="margin-left: 20px;">${total_paid:,.2f}</strong></div>
+                        <div style="margin-bottom: 6px;"><span style="color: #666;">Order Total:</span> <strong style="margin-left: 20px;">{_euro(total)}</strong></div>
+                        <div style="margin-bottom: 6px;"><span style="color: #666;">Total Paid:</span> <strong style="margin-left: 20px;">{_euro(total_paid)}</strong></div>
                         <div style="font-size: 18px; font-weight: 700; color: #c0392b; border-top: 2px solid #333; padding-top: 8px; margin-top: 8px;">
-                            AMOUNT DUE: <span style="margin-left: 20px;">${balance:,.2f}</span>
+                            AMOUNT DUE: <span style="margin-left: 20px;">{_euro(balance)}</span>
                         </div>
                     </div>
                 </div>
                 <div style="background: #2c3e50; padding: 12px 24px; text-align: center; font-size: 11px; color: #ccc;">
-                    Invoice generated on {datetime.now().strftime('%m/%d/%Y')} | Thank you for your business!
+                    Invoice generated on {datetime.now().strftime('%d.%m.%Y')} | Thank you for your business!
                 </div>
             </div>
         </body>

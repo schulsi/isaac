@@ -748,7 +748,7 @@ function WorkerTasks() {
                           <div className="flex items-center gap-3">
                             {task.due_date && (
                               <span className="text-sm text-muted">
-                                {format(new Date(task.due_date), 'MM/dd/yyyy')}
+                                {format(new Date(task.due_date), 'dd.MM.yyyy')}
                                 {task.due_time && ` ${formatTime(task.due_time)}`}
                               </span>
                             )}
@@ -1128,7 +1128,7 @@ function WorkerTasks() {
                     </div>
                   )}
                   <div className="mt-2 pl-8 text-xs text-muted">
-                    {t('supply.requested')} {format(new Date(request.created_at), 'MM/dd/yyyy')}
+                    {t('supply.requested')} {format(new Date(request.created_at), 'dd.MM.yyyy')}
                   </div>
                   {/* Action buttons based on status */}
                   <div className="mt-3 flex flex-wrap gap-2 pl-8">
@@ -1469,7 +1469,7 @@ function WorkerTasks() {
                       <div className="flex-1 min-w-0">
                         <div className="font-medium truncate">{task.title}</div>
                         <div className="flex items-center gap-2 text-sm text-muted">
-                          {task.due_date && <span>{new Date(task.due_date + 'T00:00:00').toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}</span>}
+                          {task.due_date && <span>{new Date(task.due_date + 'T00:00:00').toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })}</span>}
                           {task.category && <span className="px-2 py-0.5 bg-surface-hover rounded text-xs">{task.category}</span>}
                           {task.task_type && <span className="px-2 py-0.5 bg-blue-600/30 rounded text-xs">{task.task_type}</span>}
                         </div>

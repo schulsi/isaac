@@ -464,7 +464,7 @@ function SeedCard({ seed, categories, isExpanded, onToggle, onSave, onDelete, on
               label="Optimal Germ Temp"
               value={editData.optimal_germ_temp}
               onChange={(v) => handleFieldChange('optimal_germ_temp', v)}
-              placeholder="e.g., 70-85°F"
+              placeholder="e.g., 21–29 °C"
               editing={isEditing}
             />
             <EditableField
@@ -507,7 +507,7 @@ function SeedCard({ seed, categories, isExpanded, onToggle, onSave, onDelete, on
               label="Plant Spacing"
               value={editData.spacing}
               onChange={(v) => handleFieldChange('spacing', v)}
-              placeholder="e.g., 12 inches"
+              placeholder="e.g., 30 cm"
               editing={isEditing}
             />
             <EditableField

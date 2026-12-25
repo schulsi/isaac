@@ -492,13 +492,13 @@ async def gather_weather_context(db: AsyncSession) -> str:
         if reading:
             lines.append("Current conditions:")
             if hasattr(reading, 'temp_outdoor') and reading.temp_outdoor is not None:
-                lines.append(f"  Temperature: {reading.temp_outdoor:.1f}°F")
+                lines.append(f"  Temperature: {(reading.temp_outdoor - 32) / 1.8:.1f} °C")
             if hasattr(reading, 'humidity_outdoor') and reading.humidity_outdoor is not None:
                 lines.append(f"  Humidity: {reading.humidity_outdoor}%")
             if hasattr(reading, 'wind_speed') and reading.wind_speed is not None:
-                lines.append(f"  Wind: {reading.wind_speed} mph")
+                lines.append(f"  Wind: {reading.wind_speed * 1.609344:.1f} km/h")
             if hasattr(reading, 'rain_daily') and reading.rain_daily is not None:
-                lines.append(f"  Rain today: {reading.rain_daily} in")
+                lines.append(f"  Rain today: {reading.rain_daily * 25.4:.1f} mm")
         else:
             lines.append("No current weather data available.")
 
@@ -647,8 +647,8 @@ def build_system_prompt(topic: Optional[str] = None, can_create_tasks: bool = Fa
     base = (
         "You are Isaac, a homestead management assistant. Be direct and practical — short "
         "answers, no fluff. When you give advice, lead with the action. Skip pleasantries.\n\n"
-        f"Today is {now.strftime('%m/%d/%Y')} ({now.strftime('%A')}). "
-        f"Time: {now.strftime('%I:%M %p')} {settings.timezone}.\n"
+        f"Today is {now.strftime('%d.%m.%Y')} ({now.strftime('%A')}). "
+        f"Time: {now.strftime('%H:%M')} {settings.timezone}.\n"
         f"Growing zone: {settings.usda_zone}.\n\n"
         "You help manage: garden/plants, animals, fitness tracking, budgeting, farm "
         "production, equipment, vehicles, and daily tasks. Answer from the data provided. "

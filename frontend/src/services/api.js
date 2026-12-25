@@ -939,3 +939,5 @@ export const regenerateInsights = (type = 'all') => api.post('/chat/insights/reg
 export const createTaskFromChat = (data) => api.post('/chat/create-task/', data)
 
 export default api
+
+export const getDwdWarnings = () => api.get('/weather/warnings/', { timeout: 25000 })

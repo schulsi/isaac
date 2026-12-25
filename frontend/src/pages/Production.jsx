@@ -1,3 +1,4 @@
+import { kg, metric, pricePerKg } from '../units'
 import React, { useState, useEffect } from 'react'
 import {
   Package,
@@ -148,9 +149,9 @@ function Production() {
   }
 
   const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat('de-DE', {
       style: 'currency',
-      currency: 'USD',
+      currency: 'EUR',
     }).format(amount || 0)
   }
 
@@ -216,7 +217,7 @@ function Production() {
               <Scale className="w-4 h-4" />
               <span className="text-sm">Total Meat</span>
             </div>
-            <div className="text-2xl font-bold">{stats.livestock.total_meat_lbs?.toFixed(0) || 0} lbs</div>
+            <div className="text-2xl font-bold">{metric(kg(stats.livestock.total_meat_lbs || 0))} kg</div>
           </div>
           <div className="bg-surface rounded-xl p-4">
             <div className="flex items-center gap-2 text-muted mb-1">
@@ -314,7 +315,7 @@ function Production() {
                     {record.sale_date && (
                       <span className="flex items-center gap-1 text-muted">
                         <Calendar className="w-4 h-4" />
-                        {format(new Date(record.sale_date), 'MM/dd/yyyy')}
+                        {format(new Date(record.sale_date), 'dd.MM.yyyy')}
                       </span>
                     )}
                   </div>
@@ -362,7 +363,7 @@ function Production() {
                     {record.slaughter_date && (
                       <span className="flex items-center gap-1 text-muted">
                         <Calendar className="w-4 h-4" />
-                        {format(new Date(record.slaughter_date), 'MM/dd/yyyy')}
+                        {format(new Date(record.slaughter_date), 'dd.MM.yyyy')}
                       </span>
                     )}
                     {record.processor && (
@@ -374,34 +375,34 @@ function Production() {
                   <div className="flex flex-wrap gap-4 mt-2 text-sm">
                     {record.live_weight && (
                       <span className="text-muted">
-                        Live: <span className="text-white">{record.live_weight} lbs</span>
+                        Live: <span className="text-white">{metric(kg(record.live_weight))} kg</span>
                       </span>
                     )}
                     {record.hanging_weight && (
                       <span className="text-muted">
-                        Hanging: <span className="text-white">{record.hanging_weight} lbs</span>
+                        Hanging: <span className="text-white">{metric(kg(record.hanging_weight))} kg</span>
                       </span>
                     )}
                     {record.final_weight && (
                       <span className="text-muted">
-                        Final: <span className="text-green-400 font-medium">{record.final_weight} lbs</span>
+                        Final: <span className="text-green-400 font-medium">{metric(kg(record.final_weight))} kg</span>
                       </span>
                     )}
                   </div>
                   <div className="flex flex-wrap gap-4 mt-2 text-sm">
                     {record.total_expenses > 0 && (
                       <span className="text-muted">
-                        Expenses: <span className="text-yellow-400">${record.total_expenses.toFixed(2)}</span>
+                        Expenses: <span className="text-yellow-400">{formatCurrency(record.total_expenses)}</span>
                       </span>
                     )}
                     {record.processing_cost > 0 && (
                       <span className="text-muted">
-                        Processing: <span className="text-yellow-400">${record.processing_cost.toFixed(2)}</span>
+                        Processing: <span className="text-yellow-400">{formatCurrency(record.processing_cost)}</span>
                       </span>
                     )}
                     {record.cost_per_pound > 0 && (
                       <span className="text-muted">
-                        Cost/lb: <span className="text-cyan-400 font-medium">${record.cost_per_pound.toFixed(2)}</span>
+                        Cost/kg: <span className="text-cyan-400 font-medium">{formatCurrency(pricePerKg(record.cost_per_pound))}</span>
                       </span>
                     )}
                   </div>
@@ -452,7 +453,7 @@ function Production() {
                     {record.harvest_date && (
                       <span className="flex items-center gap-1 text-muted">
                         <Calendar className="w-4 h-4" />
-                        {format(new Date(record.harvest_date), 'MM/dd/yyyy')}
+                        {format(new Date(record.harvest_date), 'dd.MM.yyyy')}
                       </span>
                     )}
                   </div>
@@ -540,7 +541,7 @@ function Production() {
                     type="text"
                     value={saleFormData.unit}
                     onChange={(e) => setSaleFormData({ ...saleFormData, unit: e.target.value })}
-                    placeholder="lbs, dozen, each"
+                    placeholder="kg, dozen, each"
                     className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
                   />
                 </div>

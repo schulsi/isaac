@@ -1,3 +1,4 @@
+import { kg, metric, pounds, pricePerKg, pricePerPound } from '../units'
 import React, { useState, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -380,8 +381,8 @@ function FarmFinances() {
     try {
       const data = {
         ...orderFormData,
-        estimated_weight: orderFormData.estimated_weight ? parseFloat(orderFormData.estimated_weight) : null,
-        price_per_pound: orderFormData.price_per_pound ? parseFloat(orderFormData.price_per_pound) : null,
+        estimated_weight: orderFormData.estimated_weight ? pounds(orderFormData.estimated_weight) : null,
+        price_per_pound: orderFormData.price_per_pound ? pricePerPound(orderFormData.price_per_pound) : null,
         estimated_total: orderFormData.estimated_total ? parseFloat(orderFormData.estimated_total) : null,
         customer_id: orderFormData.customer_id || null,
         livestock_production_id: orderFormData.livestock_production_id || null,
@@ -909,9 +910,9 @@ function FarmFinances() {
   }
 
   const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat('de-DE', {
       style: 'currency',
-      currency: 'USD',
+      currency: 'EUR',
     }).format(amount || 0)
   }
 
@@ -1076,8 +1077,8 @@ function FarmFinances() {
               description: order.description || '',
               portion_type: order.portion_type,
               portion_percentage: order.portion_percentage,
-              estimated_weight: order.estimated_weight || '',
-              price_per_pound: order.price_per_pound || '',
+              estimated_weight: kg(order.estimated_weight),
+              price_per_pound: pricePerKg(order.price_per_pound),
               estimated_total: order.estimated_total || order.final_total || '',
               status: order.status,
               order_date: order.order_date,
@@ -1690,7 +1691,7 @@ function OverviewTab({ summary, outstandingPayments, formatCurrency, onAddPaymen
             <span className="text-sm">Processed</span>
           </div>
           <div className="text-xl font-bold">{summary.livestock?.total_processed || 0}</div>
-          <div className="text-xs text-muted">{(summary.livestock?.total_meat_lbs || 0).toFixed(0)} lbs</div>
+          <div className="text-xs text-muted">{metric(kg(summary.livestock?.total_meat_lbs || 0))} kg</div>
         </div>
         <div className="bg-surface rounded-xl p-4">
           <div className="flex items-center gap-2 text-muted mb-1">
@@ -1709,9 +1710,9 @@ function OverviewTab({ summary, outstandingPayments, formatCurrency, onAddPaymen
         <div className="bg-surface rounded-xl p-4">
           <div className="flex items-center gap-2 text-muted mb-1">
             <Scale className="w-4 h-4 text-cyan-400" />
-            <span className="text-sm">Avg Cost/lb</span>
+            <span className="text-sm">Avg Cost/kg</span>
           </div>
-          <div className="text-xl font-bold text-cyan-400">{formatCurrency(summary.livestock?.avg_cost_per_pound)}</div>
+          <div className="text-xl font-bold text-cyan-400">{formatCurrency(pricePerKg(summary.livestock?.avg_cost_per_pound))}</div>
         </div>
       </div>
 
@@ -1820,7 +1821,7 @@ function BusinessTab({
   const [calcInputs, setCalcInputs] = useState({})
 
   const CALC_MODES = [
-    { key: 'price_per_lb', label: 'Price per Pound', desc: 'Calculate $/lb from total cost and weight' },
+    { key: 'price_per_lb', label: 'Price per kg', desc: 'Calculate €/kg from total cost and weight' },
     { key: 'profit_margin', label: 'Profit Margin', desc: 'Calculate profit and margin % from cost and sell price' },
     { key: 'break_even', label: 'Break Even', desc: 'Calculate minimum price to cover expenses' },
     { key: 'revenue', label: 'Revenue Projection', desc: 'Calculate expected revenue from price and quantity' },
@@ -1834,7 +1835,7 @@ function BusinessTab({
       case 'price_per_lb': {
         const cost = get('total_cost')
         const weight = get('total_weight')
-        return weight > 0 ? { value: cost / weight, label: '$/lb', format: 'currency' } : null
+        return weight > 0 ? { value: cost / weight, label: '€/kg', format: 'currency' } : null
       }
       case 'profit_margin': {
         const cost = get('cost')
@@ -1851,7 +1852,7 @@ function BusinessTab({
       case 'break_even': {
         const expenses = get('total_expenses')
         const expectedYield = get('expected_yield')
-        return expectedYield > 0 ? { value: expenses / expectedYield, label: 'Min $/unit', format: 'currency' } : null
+        return expectedYield > 0 ? { value: expenses / expectedYield, label: 'Min €/unit', format: 'currency' } : null
       }
       case 'revenue': {
         const price = get('unit_price')
@@ -1885,11 +1886,11 @@ function BusinessTab({
         return (
           <>
             <div>
-              <label className={labelClass}>Total Cost ($)</label>
+              <label className={labelClass}>Total Cost (€)</label>
               <input type="number" min="0" step="0.01" value={calcInputs.total_cost || ''} onChange={(e) => updateInput('total_cost', e.target.value)} placeholder="0.00" className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Total Weight (lbs)</label>
+              <label className={labelClass}>Total Weight (kg)</label>
               <input type="number" min="0" step="0.01" value={calcInputs.total_weight || ''} onChange={(e) => updateInput('total_weight', e.target.value)} placeholder="0.00" className={inputClass} />
             </div>
           </>
@@ -1898,11 +1899,11 @@ function BusinessTab({
         return (
           <>
             <div>
-              <label className={labelClass}>Your Cost ($)</label>
+              <label className={labelClass}>Your Cost (€)</label>
               <input type="number" min="0" step="0.01" value={calcInputs.cost || ''} onChange={(e) => updateInput('cost', e.target.value)} placeholder="0.00" className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Sell Price ($)</label>
+              <label className={labelClass}>Sell Price (€)</label>
               <input type="number" min="0" step="0.01" value={calcInputs.sell_price || ''} onChange={(e) => updateInput('sell_price', e.target.value)} placeholder="0.00" className={inputClass} />
             </div>
           </>
@@ -1911,7 +1912,7 @@ function BusinessTab({
         return (
           <>
             <div>
-              <label className={labelClass}>Total Expenses ($)</label>
+              <label className={labelClass}>Total Expenses (€)</label>
               <input type="number" min="0" step="0.01" value={calcInputs.total_expenses || ''} onChange={(e) => updateInput('total_expenses', e.target.value)} placeholder="0.00" className={inputClass} />
             </div>
             <div>
@@ -1924,7 +1925,7 @@ function BusinessTab({
         return (
           <>
             <div>
-              <label className={labelClass}>Price per Unit ($)</label>
+              <label className={labelClass}>Price per Unit (€)</label>
               <input type="number" min="0" step="0.01" value={calcInputs.unit_price || ''} onChange={(e) => updateInput('unit_price', e.target.value)} placeholder="0.00" className={inputClass} />
             </div>
             <div>
@@ -1937,7 +1938,7 @@ function BusinessTab({
         return (
           <>
             <div>
-              <label className={labelClass}>Total Yield (lbs/units)</label>
+              <label className={labelClass}>Total Yield (kg/units)</label>
               <input type="number" min="0" step="0.01" value={calcInputs.total_yield || ''} onChange={(e) => updateInput('total_yield', e.target.value)} placeholder="0" className={inputClass} />
             </div>
             <div>
@@ -2044,7 +2045,7 @@ function BusinessTab({
                       {sale.sale_date && (
                         <span className="flex items-center gap-1 text-muted">
                           <Calendar className="w-3 h-3" />
-                          {format(parseISO(sale.sale_date), 'MM/dd/yyyy')}
+                          {format(parseISO(sale.sale_date), 'dd.MM.yyyy')}
                         </span>
                       )}
                     </div>
@@ -2090,11 +2091,11 @@ function BusinessTab({
                       {record.slaughter_date && (
                         <span className="flex items-center gap-1 text-muted">
                           <Calendar className="w-3 h-3" />
-                          {format(parseISO(record.slaughter_date), 'MM/dd/yyyy')}
+                          {format(parseISO(record.slaughter_date), 'dd.MM.yyyy')}
                         </span>
                       )}
-                      {record.final_weight && <span className="text-muted">Final: <span className="text-green-400 font-medium">{record.final_weight} lbs</span></span>}
-                      {record.cost_per_pound > 0 && <span className="text-muted">Cost/lb: <span className="text-cyan-400">{formatCurrency(record.cost_per_pound)}</span></span>}
+                      {record.final_weight && <span className="text-muted">Final: <span className="text-green-400 font-medium">{metric(kg(record.final_weight))} kg</span></span>}
+                      {record.cost_per_pound > 0 && <span className="text-muted">Cost/kg: <span className="text-cyan-400">{formatCurrency(pricePerKg(record.cost_per_pound))}</span></span>}
                       {record.total_expenses > 0 && <span className="text-muted">Expenses: <span className="text-yellow-400">{formatCurrency(record.total_expenses)}</span></span>}
                     </div>
                   </div>
@@ -2163,8 +2164,8 @@ function BusinessTab({
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 text-sm mb-3">
                     <div><span className="text-muted">Portion:</span> <span className="capitalize">{order.portion_type}</span></div>
                     {total > 0 && <div><span className="text-muted">Total:</span> <span className="text-green-400 font-medium">{formatCurrency(total)}</span></div>}
-                    {order.estimated_weight && <div><span className="text-muted">Est:</span> {order.estimated_weight} lbs</div>}
-                    {order.order_date && <div><span className="text-muted">Date:</span> {format(parseISO(order.order_date), 'MM/dd/yyyy')}</div>}
+                    {order.estimated_weight && <div><span className="text-muted">Est:</span> {metric(kg(order.estimated_weight))} kg</div>}
+                    {order.order_date && <div><span className="text-muted">Date:</span> {format(parseISO(order.order_date), 'dd.MM.yyyy')}</div>}
                   </div>
 
                   {/* Payment Progress */}
@@ -2193,7 +2194,7 @@ function BusinessTab({
                             <span className={payment.payment_type === 'refund' ? 'text-red-400' : 'text-green-400'}>
                               {payment.payment_type === 'refund' ? '-' : '+'}{formatCurrency(payment.amount)}
                             </span>
-                            <span className="text-muted">{format(parseISO(payment.payment_date), 'MM/dd/yyyy')}</span>
+                            <span className="text-muted">{format(parseISO(payment.payment_date), 'dd.MM.yyyy')}</span>
                             <button onClick={() => handleSendPaymentReceipt(order.id, payment.id)} className="text-muted hover:text-amber-400" title="Send Receipt"><Receipt className="w-3 h-3" /></button>
                             <button onClick={() => handleDeletePayment(order.id, payment.id)} className="text-muted hover:text-red-400" title="Delete Payment"><X className="w-3 h-3" /></button>
                           </div>
@@ -2211,7 +2212,7 @@ function BusinessTab({
                           <div className="flex items-center gap-2">
                             <Calendar className={`w-3 h-3 ${invoice.is_sent ? 'text-green-400' : 'text-amber-400'}`} />
                             <span>{invoice.description || invoice.payment_type}</span>
-                            <span className="text-muted">{format(parseISO(invoice.scheduled_date), 'MM/dd/yyyy')}</span>
+                            <span className="text-muted">{format(parseISO(invoice.scheduled_date), 'dd.MM.yyyy')}</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-amber-400">{formatCurrency(invoice.amount_due)}</span>
@@ -2353,7 +2354,7 @@ function HomesteadTab({
                       {record.harvest_date && (
                         <span className="flex items-center gap-1 text-muted">
                           <Calendar className="w-3 h-3" />
-                          {format(parseISO(record.harvest_date), 'MM/dd/yyyy')}
+                          {format(parseISO(record.harvest_date), 'dd.MM.yyyy')}
                         </span>
                       )}
                     </div>
@@ -2401,11 +2402,11 @@ function HomesteadTab({
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             <div className="bg-surface-soft rounded-lg p-3">
               <div className="text-sm text-muted">Meat Kept</div>
-              <div className="text-xl font-bold">{(summary.allocations?.personal_weight || 0).toFixed(0)} lbs</div>
+              <div className="text-xl font-bold">{metric(kg(summary.allocations?.personal_weight || 0))} kg</div>
             </div>
             <div className="bg-surface-soft rounded-lg p-3">
               <div className="text-sm text-muted">Meat Sold</div>
-              <div className="text-xl font-bold">{(summary.allocations?.sold_weight || 0).toFixed(0)} lbs</div>
+              <div className="text-xl font-bold">{metric(kg(summary.allocations?.sold_weight || 0))} kg</div>
             </div>
             <div className="bg-surface-soft rounded-lg p-3">
               <div className="text-sm text-muted">Personal Value</div>
@@ -2474,7 +2475,7 @@ function ExpenseList({ expenses, formatCurrency, onEdit, onDelete }) {
               {expense.expense_date && (
                 <span className="flex items-center gap-1 text-muted">
                   <Calendar className="w-3 h-3" />
-                  {format(parseISO(expense.expense_date), 'MM/dd/yyyy')}
+                  {format(parseISO(expense.expense_date), 'dd.MM.yyyy')}
                 </span>
               )}
             </div>
@@ -2561,7 +2562,7 @@ function SaleModal({ formData, setFormData, customers, onSubmit, onClose, format
                 type="text"
                 value={formData.unit}
                 onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                placeholder="lbs, dozen, each"
+                placeholder="kg, dozen, each"
                 className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green"
               />
             </div>
@@ -2728,22 +2729,22 @@ function OrderModal({ formData, setFormData, customers, livestock, editing, onSu
           </div>
 
           <div>
-            <label className="block text-sm text-muted mb-1">Order Total ($)</label>
+            <label className="block text-sm text-muted mb-1">Order Total (€)</label>
             <input type="number" min="0" step="0.01" value={formData.estimated_total || ''} onChange={(e) => setFormData({ ...formData, estimated_total: e.target.value })} placeholder="Total price for this order" className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green text-lg" />
           </div>
 
           <button type="button" onClick={() => setShowWeightDetails(!showWeightDetails)} className="text-sm text-muted hover:text-secondary flex items-center gap-1">
-            {showWeightDetails ? '▾' : '▸'} Weight & Price/lb Details (optional)
+            {showWeightDetails ? '▾' : '▸'} Weight & Price/kg Details (optional)
           </button>
 
           {showWeightDetails && (
             <div className="grid grid-cols-2 gap-4 pl-3 border-l-2 border">
               <div>
-                <label className="block text-sm text-muted mb-1">Estimated Weight (lbs)</label>
-                <input type="number" min="0" step="0.1" value={formData.estimated_weight} onChange={(e) => setFormData({ ...formData, estimated_weight: e.target.value })} className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green" />
+                <label className="block text-sm text-muted mb-1">Estimated Weight (kg)</label>
+                <input type="number" min="0" step="0.01" value={formData.estimated_weight} onChange={(e) => setFormData({ ...formData, estimated_weight: e.target.value })} className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green" />
               </div>
               <div>
-                <label className="block text-sm text-muted mb-1">Price per Pound</label>
+                <label className="block text-sm text-muted mb-1">Price per kg</label>
                 <input type="number" min="0" step="0.01" value={formData.price_per_pound} onChange={(e) => setFormData({ ...formData, price_per_pound: e.target.value })} className="w-full px-3 py-2 bg-surface-soft border border rounded-lg focus:outline-none focus:ring-2 focus:ring-farm-green" />
               </div>
             </div>
@@ -2875,9 +2876,9 @@ function AllocationModal({ production, formData, setFormData, onSubmit, onClose,
         <div className="px-4 py-2 bg-surface-soft/50">
           <div className="text-sm text-muted">{production.animal_name} ({production.animal_type})</div>
           <div className="text-sm">
-            Total Weight: <span className="font-medium">{production.final_weight} lbs</span>
+            Total Weight: <span className="font-medium">{metric(kg(production.final_weight))} kg</span>
             {production.cost_per_pound && (
-              <span className="ml-3">Cost/lb: <span className="text-cyan-400">{formatCurrency(production.cost_per_pound)}</span></span>
+              <span className="ml-3">Cost/kg: <span className="text-cyan-400">{formatCurrency(pricePerKg(production.cost_per_pound))}</span></span>
             )}
           </div>
         </div>
@@ -2892,7 +2893,7 @@ function AllocationModal({ production, formData, setFormData, onSubmit, onClose,
             <div className="bg-surface-soft rounded-lg p-3 space-y-1">
               <div className="flex justify-between text-sm">
                 <span className="text-muted">Weight:</span>
-                <span className="font-medium">{calculatedWeight.toFixed(1)} lbs</span>
+                <span className="font-medium">{metric(kg(calculatedWeight))} kg</span>
               </div>
               {calculatedCost > 0 && (
                 <div className="flex justify-between text-sm">

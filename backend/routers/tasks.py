@@ -600,7 +600,7 @@ async def list_tasks(
     import pytz
 
     # Get today's bounds in UTC (completed_at is stored in UTC)
-    eastern = pytz.timezone('America/New_York')
+    eastern = pytz.timezone('Europe/Berlin')
     now_eastern = datetime.now(eastern)
     today_eastern = now_eastern.date()
 
@@ -683,7 +683,7 @@ async def create_task(
     if db_task.notify_email:
         try:
             email_service = await EmailService.get_configured_service(db)
-            due_date_str = db_task.due_date.strftime("%m/%d/%Y") if db_task.due_date else None
+            due_date_str = db_task.due_date.strftime("%d.%m.%Y") if db_task.due_date else None
 
             # Notify assigned team members (fire-and-forget, don't block API response)
             if db_task.assigned_members:
@@ -800,7 +800,7 @@ async def get_task_metrics(db: AsyncSession = Depends(get_db), user: User = Depe
     from config import settings
 
     # Get configured timezone
-    tz = timezone(settings.timezone if hasattr(settings, 'timezone') else 'America/New_York')
+    tz = timezone(settings.timezone if hasattr(settings, 'timezone') else 'Europe/Berlin')
     now = datetime.now(tz)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = today_start - timedelta(days=now.weekday())  # Monday
@@ -1216,7 +1216,7 @@ async def update_task(
     if (new_member_emails or new_user_email) and task.notify_email:
         try:
             email_service = await EmailService.get_configured_service(db)
-            due_date_str = task.due_date.strftime("%m/%d/%Y") if task.due_date else None
+            due_date_str = task.due_date.strftime("%d.%m.%Y") if task.due_date else None
 
             # Notify newly assigned team members (fire-and-forget)
             for member_info in new_member_emails:

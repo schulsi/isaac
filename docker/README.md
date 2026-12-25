@@ -18,6 +18,26 @@ docker compose up -d --build
 # Complete the setup wizard to create your admin account
 ```
 
+## Germany
+
+For an existing installation, keep your current `.env` and encryption key.
+Set `TIMEZONE=Europe/Berlin`, `LATITUDE` and `LONGITUDE` in `docker/.env`
+using decimal points. Rebuild with `docker compose up -d --build` from
+this directory. In Settings, check the coordinates and timezone and choose
+24h. Saved settings override the example values. The default location is 79268 Bötzingen (48.0764, 7.7248).
+
+The backend sends coordinates to [Open-Meteo](https://open-meteo.com/en/docs/dwd-api)
+for DWD ICON forecasts and to the [DWD geoserver](https://maps.dwd.de/)
+for municipal warnings. The dashboard checks warnings every five minutes.
+If the service is unavailable, consult [DWD](https://www.dwd.de/warnungen)
+directly. A configured Ambient Weather station still supplies local readings.
+
+The UI converts weather, animal weights, garden beds and vehicle distances
+to metric units. The API retains the original units. Beds and odometers
+round to whole inches and miles in storage. Monetary amounts display in
+euros without exchange-rate conversion. Adjust the example frost dates
+(15 May and 15 October) and hardiness zone to match your garden.
+
 ## Environment Variables
 
 See `.env.example` for all available options. Key settings:
@@ -25,7 +45,7 @@ See `.env.example` for all available options. Key settings:
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `SECRET_KEY` | Yes | Encryption key for sensitive data |
-| `TIMEZONE` | No | Your timezone (default: America/New_York) |
+| `TIMEZONE` | No | Your timezone (default: Europe/Berlin) |
 | `LATITUDE` / `LONGITUDE` | No | Your location for weather/sunrise data |
 | `ISAAC_PORT` | No | HTTPS port for the web UI (default: 443) |
 

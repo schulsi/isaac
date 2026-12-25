@@ -575,7 +575,7 @@ def get_monday_of_week(dt: datetime) -> datetime:
 
 async def get_local_now(db: AsyncSession) -> datetime:
     """Get current datetime in the app's configured timezone (naive)"""
-    tz_name = "America/New_York"
+    tz_name = "Europe/Berlin"
     result = await db.execute(
         select(AppSetting).where(AppSetting.key == "timezone")
     )
@@ -585,7 +585,7 @@ async def get_local_now(db: AsyncSession) -> datetime:
     try:
         app_tz = pytz.timezone(tz_name)
     except Exception:
-        app_tz = pytz.timezone("America/New_York")
+        app_tz = pytz.timezone("Europe/Berlin")
     return datetime.now(app_tz).replace(tzinfo=None)
 
 

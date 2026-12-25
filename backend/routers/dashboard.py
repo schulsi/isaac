@@ -25,18 +25,19 @@ from models.home_maintenance import HomeMaintenance
 from models.users import User
 from models.settings import AppSetting
 from models.team import TeamMember
-from services.weather import WeatherService, NWSForecastService
+from services.weather import WeatherService, DWDForecastService, get_location_from_db
 from services.scheduler import get_sun_moon_data
 from routers.auth import get_current_user, require_auth, require_admin
 
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 weather_service = WeatherService()
-forecast_service = NWSForecastService()
+forecast_service = DWDForecastService()
 
 
 # Response Schemas
 class DashboardWeather(BaseModel):
+    conditions: Optional[str] = None
     temperature: Optional[float]
     feels_like: Optional[float]
     humidity: Optional[int]
@@ -131,7 +132,7 @@ async def get_dashboard(
     # Check if current user is a farm hand
     is_farmhand = current_user.is_farmhand
 
-    # Get current weather (AWN or NWS fallback)
+    # Get current weather (AWN or DWD ICON fallback)
     weather_data = None
     reading = await weather_service.get_latest_reading(db)
     if reading:
@@ -164,21 +165,22 @@ async def get_dashboard(
             temp_low_today=temp_low,
         )
     else:
-        # Fallback to NWS observation if no stored readings
-        nws_forecast_service = NWSForecastService()
-        nws_obs = await nws_forecast_service.get_current_observation()
-        if nws_obs:
+        # Fallback to DWD ICON observation if no stored readings
+        dwd_service = DWDForecastService()
+        obs = await dwd_service.get_current_observation()
+        if obs:
             weather_data = DashboardWeather(
-                temperature=nws_obs.get("temp_outdoor"),
-                feels_like=nws_obs.get("temp_outdoor"),
-                humidity=int(nws_obs.get("humidity_outdoor")) if nws_obs.get("humidity_outdoor") else None,
-                wind_speed=nws_obs.get("wind_speed"),
-                wind_direction=str(nws_obs.get("wind_direction")) if nws_obs.get("wind_direction") else None,
-                rain_today=None,
+                temperature=obs.get("temp_outdoor"),
+                feels_like=obs.get("feels_like"),
+                conditions=obs.get("text_description"),
+                humidity=int(obs.get("humidity_outdoor")) if obs.get("humidity_outdoor") else None,
+                wind_speed=obs.get("wind_speed"),
+                wind_direction=str(obs.get("wind_direction")) if obs.get("wind_direction") else None,
+                rain_today=obs.get("rain_today"),
                 uv_index=None,
-                reading_time=nws_obs.get("timestamp"),
-                temp_high_today=nws_obs.get("temp_outdoor"),
-                temp_low_today=nws_obs.get("temp_outdoor"),
+                reading_time=obs.get("timestamp"),
+                temp_high_today=obs.get("high"),
+                temp_low_today=obs.get("low"),
             )
 
     # Pre-fetch all entities for linked location lookup
@@ -294,7 +296,7 @@ async def get_dashboard(
     import pytz
 
     # Read timezone from app_settings (dynamic, not hardcoded)
-    tz_name = "America/New_York"
+    tz_name = "Europe/Berlin"
     tz_result = await db.execute(
         select(AppSetting).where(AppSetting.key == "timezone")
     )
@@ -304,8 +306,8 @@ async def get_dashboard(
     try:
         app_tz = pytz.timezone(tz_name)
     except Exception as e:
-        logger.error(f"Dashboard invalid timezone '{tz_name}', falling back to America/New_York: {e}")
-        app_tz = pytz.timezone("America/New_York")
+        logger.error(f"Dashboard invalid timezone '{tz_name}', falling back to Europe/Berlin: {e}")
+        app_tz = pytz.timezone("Europe/Berlin")
 
     now_local = datetime.now(app_tz)
     today = now_local.date()
@@ -640,7 +642,7 @@ async def get_dashboard(
     # Get sun/moon data
     sun_moon_data = None
     try:
-        sun_moon_raw = get_sun_moon_data()
+        sun_moon_raw = get_sun_moon_data(*await get_location_from_db(db))
         sun_moon_data = SunMoonData(**sun_moon_raw)
     except Exception as e:
         logger.error(f"Dashboard sun/moon widget failed: {e}")
@@ -1479,7 +1481,7 @@ async def get_cold_protection_needed(db: AsyncSession = Depends(get_db), user: U
         import pytz
 
         # Get app timezone
-        tz_name = "America/New_York"  # Default
+        tz_name = "Europe/Berlin"  # Default
         tz_result = await db.execute(
             select(AppSetting).where(AppSetting.key == "timezone")
         )
@@ -1490,8 +1492,8 @@ async def get_cold_protection_needed(db: AsyncSession = Depends(get_db), user: U
         try:
             app_tz = pytz.timezone(tz_name)
         except Exception as e:
-            logger.error(f"Cold protection invalid timezone '{tz_name}', falling back to America/New_York: {e}")
-            app_tz = pytz.timezone("America/New_York")
+            logger.error(f"Cold protection invalid timezone '{tz_name}', falling back to Europe/Berlin: {e}")
+            app_tz = pytz.timezone("Europe/Berlin")
 
         now = datetime.now(app_tz)
 
@@ -1530,12 +1532,8 @@ async def get_cold_protection_needed(db: AsyncSession = Depends(get_db), user: U
     if check_temp is None:
         return {"needs_protection": False, "plants": [], "current_temp": None, "forecast_low": None}
 
-    # Add 7 degree buffer - NOAA forecasts can be optimistic by 6-7 degrees
-    # e.g., NOAA forecast 32°F but actual low was 25.7°F
-    # So if plant's min_temp is 32°F and forecast is 39°F, warn because actual could be ~32°F
-    buffer_degrees = 7
-
-    # Get frost-sensitive plants that need cover
+    from services.weather import get_threshold
+    buffer_degrees = await get_threshold(db, "cold_protection_buffer")
     # Warn if forecast_low <= (plant_threshold + buffer)
     result = await db.execute(
         select(Plant)

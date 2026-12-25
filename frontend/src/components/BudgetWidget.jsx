@@ -27,8 +27,8 @@ function BudgetWidget({ className = '' }) {
   const fmt = (n) => {
     const abs = Math.abs(n)
     return abs >= 1000
-      ? '$' + abs.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
-      : '$' + abs.toFixed(2)
+      ? abs.toLocaleString('de-DE', { maximumFractionDigits: 0 }) + ' €'
+      : abs.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })
   }
 
   // Cap to same height as the date/time + motto area

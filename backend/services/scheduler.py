@@ -25,7 +25,7 @@ from models.weather import WeatherAlert
 from models.settings import AppSetting
 from models.team import TeamMember, MemberGear, MemberGearContents, MemberTraining, MemberMedicalAppointment
 from models.budget import BudgetCategory, BudgetAccount, BudgetTransaction, AccountBucket, CategoryType, TransactionType, TransactionSource
-from services.weather import WeatherService, NWSForecastService
+from services.weather import WeatherService, DWDForecastService, get_location_from_db
 from services.email import EmailService
 
 
@@ -49,7 +49,7 @@ DEFAULT_SETTINGS = {
     "default_reminder_alerts": "",  # No default alerts - users must explicitly set them
     "storage_warning_percent": "80",
     "storage_critical_percent": "95",
-    "timezone": "America/New_York",
+    "timezone": "Europe/Berlin",
     "ai_enabled": "true",
     "ai_proactive_insights": "true",
 }
@@ -105,7 +105,7 @@ def _get_location(lat: float, lon: float) -> LocationInfo:
     import pytz
     return LocationInfo(
         name="Farm",
-        region="USA",
+        region="Germany",
         timezone=settings.timezone,
         latitude=lat,
         longitude=lon
@@ -235,10 +235,10 @@ def get_sun_moon_data(lat: float = None, lon: float = None) -> dict:
     now = datetime.now(tz)
 
     return {
-        "sunrise": dawn.strftime("%I:%M %p").lstrip("0"),   # Civil dawn - when you can see outside
-        "sunset": dusk.strftime("%I:%M %p").lstrip("0"),    # Civil dusk - when it goes dark
-        "first_light": dawn.strftime("%I:%M %p").lstrip("0"),  # Same as sunrise now
-        "last_light": dusk.strftime("%I:%M %p").lstrip("0"),   # Same as sunset now
+        "sunrise": sunrise.strftime("%H:%M"),
+        "sunset": sunset.strftime("%H:%M"),
+        "first_light": dawn.strftime("%H:%M"),
+        "last_light": dusk.strftime("%H:%M"),
         "day_length": f"{hours}h {minutes}m",
         "moon_phase": moon["phase"],
         "moon_emoji": moon["emoji"],
@@ -254,7 +254,7 @@ class SchedulerService:
         global scheduler_service
         self.scheduler = AsyncIOScheduler(timezone=settings.timezone)
         self.weather_service = WeatherService()
-        self.forecast_service = NWSForecastService()
+        self.forecast_service = DWDForecastService()
         self._sunset_job_scheduled = False
         # Calendar sync health tracking
         self.last_calendar_sync_duration: float = 0
@@ -918,30 +918,17 @@ class SchedulerService:
                 today_tasks = sorted(tasks, key=time_sort_key)
                 tasks = list(overdue_tasks) + today_tasks
 
-                # Get today's forecast from NWS
+                # Get today's forecast from DWD ICON
                 weather = {}
                 try:
                     forecasts = await self.forecast_service.get_forecast_simple()
                     if forecasts and len(forecasts) > 0:
-                        # When digest runs early morning, the first period may be
-                        # nighttime (Tonight/Overnight) with high=None. Check the
-                        # first two entries to find both high and low for today.
-                        high = None
-                        low = None
-                        conditions = ""
-                        rain_chance = 0
-                        for f in forecasts[:2]:
-                            if f.get("high") is not None and high is None:
-                                high = f["high"]
-                                conditions = f.get("forecast", conditions)
-                            if f.get("low") is not None and low is None:
-                                low = f["low"]
-                            rain_chance = max(rain_chance, f.get("rain_chance", 0))
+                        today_forecast = forecasts[0]
                         weather = {
-                            "high": high,
-                            "low": low,
-                            "conditions": conditions or forecasts[0].get("forecast", ""),
-                            "rain_chance": rain_chance,
+                            "high": today_forecast["high"],
+                            "low": today_forecast["low"],
+                            "conditions": today_forecast["forecast"],
+                            "rain_chance": today_forecast["rain_chance"],
                         }
                 except Exception as e:
                     logger.warning(f"Failed to fetch forecast: {e}")
@@ -1017,7 +1004,7 @@ class SchedulerService:
                                     "type": "expired",
                                     "member": member_name,
                                     "item": content.item_name,
-                                    "message": f"EXPIRED on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.name})"
+                                    "message": f"EXPIRED on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.name})"
                                 })
                             elif content.expiration_date <= alert_threshold:
                                 days_left = (content.expiration_date - datetime.now()).days
@@ -1025,7 +1012,7 @@ class SchedulerService:
                                     "type": "expiring",
                                     "member": member_name,
                                     "item": content.item_name,
-                                    "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.name})"
+                                    "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.name})"
                                 })
 
                     # Check for overdue training
@@ -1047,7 +1034,7 @@ class SchedulerService:
                             "type": "expired",
                             "member": member_name,
                             "item": f"Training: {training.name}",
-                            "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%m/%d/%Y')})"
+                            "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%d.%m.%Y')})"
                         })
 
                     # Check for overdue medical appointments
@@ -1070,7 +1057,7 @@ class SchedulerService:
                             "type": "expired",
                             "member": member_name,
                             "item": f"Appointment: {type_name}",
-                            "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%m/%d/%Y')})"
+                            "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%d.%m.%Y')})"
                         })
 
                 except Exception as e:
@@ -1219,7 +1206,7 @@ class SchedulerService:
                                 "type": "expired",
                                 "member": member_name,
                                 "item": content.item_name,
-                                "message": f"EXPIRED on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.name})"
+                                "message": f"EXPIRED on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.name})"
                             })
                         elif content.expiration_date <= alert_threshold:
                             days_left = (content.expiration_date - datetime.now()).days
@@ -1227,7 +1214,7 @@ class SchedulerService:
                                 "type": "expiring",
                                 "member": member_name,
                                 "item": content.item_name,
-                                "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%m/%d/%Y')} ({content.gear.name})"
+                                "message": f"Expires in {days_left} days on {content.expiration_date.strftime('%d.%m.%Y')} ({content.gear.name})"
                             })
 
                 # Check for overdue training
@@ -1249,7 +1236,7 @@ class SchedulerService:
                         "type": "expired",
                         "member": member_name,
                         "item": f"Training: {training.name}",
-                        "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%m/%d/%Y')})"
+                        "message": f"Overdue by {days_overdue} days (due {training.next_due.strftime('%d.%m.%Y')})"
                     })
 
                 # Check for overdue medical appointments
@@ -1272,7 +1259,7 @@ class SchedulerService:
                         "type": "expired",
                         "member": member_name,
                         "item": f"Appointment: {type_name}",
-                        "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%m/%d/%Y')})"
+                        "message": f"Overdue by {days_overdue} days (due {appt.next_due.strftime('%d.%m.%Y')})"
                     })
 
                 # Only send if there are alerts
@@ -1690,13 +1677,15 @@ class SchedulerService:
 
     async def schedule_sunset_reminder(self):
         """Schedule cold protection reminder for 1 hour before sunset"""
-        if not settings.latitude or not settings.longitude:
+        async with async_session() as db:
+            latitude, longitude = await get_location_from_db(db)
+        if latitude is None or longitude is None:
             logger.warning("Cannot schedule sunset reminder - location not configured")
             return
 
         try:
             # Calculate today's sunset
-            sunset = calculate_sunset(settings.latitude, settings.longitude)
+            sunset = calculate_sunset(latitude, longitude)
             reminder_time = sunset - timedelta(hours=1)
 
             import pytz
@@ -1737,7 +1726,7 @@ class SchedulerService:
                 buffer_setting = result.scalar_one_or_none()
                 if buffer_setting and buffer_setting.value:
                     try:
-                        buffer_degrees = int(buffer_setting.value)
+                        buffer_degrees = float(buffer_setting.value)
                     except ValueError:
                         pass
 
@@ -1765,7 +1754,7 @@ class SchedulerService:
                 return
 
             # Schedule the reminder
-            sunset_str = sunset.strftime("%I:%M %p")
+            sunset_str = sunset.strftime("%H:%M")
 
             self.scheduler.add_job(
                 self.send_cold_protection_email,
@@ -1781,7 +1770,7 @@ class SchedulerService:
             )
 
             logger.info(
-                f"Scheduled cold protection reminder for {reminder_time.strftime('%I:%M %p')} "
+                f"Scheduled cold protection reminder for {reminder_time.strftime('%H:%M')} "
                 f"({len(plants)} plants, low: {forecast_low}°F, sunset: {sunset_str})"
             )
 
@@ -2088,7 +2077,7 @@ class SchedulerService:
             # Build email subject and body
             subject = f"🔔 Reminder: {task.title} ({timing})"
 
-            due_str = task.due_date.strftime("%m/%d/%Y")
+            due_str = task.due_date.strftime("%d.%m.%Y")
             if task.due_time:
                 due_str += f" at {task.due_time}"
 
@@ -2623,7 +2612,7 @@ class SchedulerService:
                             "id": order.id,
                             "description": order.description or "",
                             "customer_name": order.customer_name or "",
-                            "order_date": order.order_date.strftime("%m/%d/%Y") if order.order_date else "",
+                            "order_date": order.order_date.strftime("%d.%m.%Y") if order.order_date else "",
                             "status": order.status.value if order.status else "",
                             "portion_type": order.portion_type.value if order.portion_type else "",
                             "notes": order.notes or "",

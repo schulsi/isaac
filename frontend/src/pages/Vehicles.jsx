@@ -1,3 +1,4 @@
+import { km, miles } from '../units'
 import React, { useState, useEffect, useCallback } from 'react'
 import { Car, Plus, Check, X, Wrench, ChevronDown, ChevronUp, Gauge, Clock, Edit, Calendar, CalendarPlus } from 'lucide-react'
 import { getVehicles, createVehicle, updateVehicle, deleteVehicle, getVehicleMaintenance, createVehicleMaintenance, updateVehicleMaintenance, completeVehicleMaintenance, deleteVehicleMaintenance, getVehicleTypes, getTasksByEntity, completeTask, deleteTask } from '../services/api'
@@ -138,7 +139,7 @@ function Vehicles() {
     try {
       const submitData = {
         ...formData,
-        current_mileage: formData.current_mileage ? parseInt(formData.current_mileage) : 0,
+        current_mileage: formData.current_mileage ? miles(formData.current_mileage) : 0,
         current_hours: formData.current_hours ? parseFloat(formData.current_hours) : 0,
       }
       if (editingVehicle) {
@@ -171,11 +172,11 @@ function Vehicles() {
       const vehicleId = showAddMaintenance.vehicleId
       const submitData = {
         name: maintFormData.name,
-        frequency_miles: maintFormData.frequency_miles ? parseInt(maintFormData.frequency_miles) : null,
+        frequency_miles: maintFormData.frequency_miles ? miles(maintFormData.frequency_miles) : null,
         frequency_hours: maintFormData.frequency_hours ? parseInt(maintFormData.frequency_hours) : null,
         frequency_days: maintFormData.frequency_days ? parseInt(maintFormData.frequency_days) : null,
         last_completed: maintFormData.last_completed ? new Date(maintFormData.last_completed).toISOString() : null,
-        last_mileage: maintFormData.last_mileage ? parseInt(maintFormData.last_mileage) : null,
+        last_mileage: maintFormData.last_mileage ? miles(maintFormData.last_mileage) : null,
         last_hours: maintFormData.last_hours ? parseInt(maintFormData.last_hours) : null,
         manual_due_date: maintFormData.manual_due_date ? new Date(maintFormData.manual_due_date).toISOString() : null,
         notes: maintFormData.notes || null,
@@ -202,11 +203,11 @@ function Vehicles() {
     setEditingMaintenance(task)
     setMaintFormData({
       name: task.name,
-      frequency_miles: task.frequency_miles?.toString() || '',
+      frequency_miles: String(km(task.frequency_miles)),
       frequency_hours: task.frequency_hours?.toString() || '',
       frequency_days: task.frequency_days?.toString() || '',
       last_completed: task.last_completed ? format(new Date(task.last_completed), 'yyyy-MM-dd') : '',
-      last_mileage: task.last_mileage?.toString() || '',
+      last_mileage: String(km(task.last_mileage)),
       last_hours: task.last_hours?.toString() || '',
       manual_due_date: task.manual_due_date ? format(new Date(task.manual_due_date), 'yyyy-MM-dd') : '',
       notes: task.notes || '',
@@ -219,7 +220,7 @@ function Vehicles() {
     if (!completeModal) return
     try {
       await completeVehicleMaintenance(completeModal.id, {
-        mileage_at: completeData.mileage_at ? parseInt(completeData.mileage_at) : null,
+        mileage_at: completeData.mileage_at ? miles(completeData.mileage_at) : null,
         hours_at: completeData.hours_at ? parseInt(completeData.hours_at) : null,
         cost: completeData.cost ? parseFloat(completeData.cost) : null,
         notes: completeData.notes || null,
@@ -269,7 +270,7 @@ function Vehicles() {
       year: vehicle.year || new Date().getFullYear(),
       vin: vehicle.vin || '',
       license_plate: vehicle.license_plate || '',
-      current_mileage: vehicle.current_mileage?.toString() || '',
+      current_mileage: String(km(vehicle.current_mileage)),
       current_hours: vehicle.current_hours?.toString() || '',
       notes: vehicle.notes || '',
     })
@@ -337,7 +338,7 @@ function Vehicles() {
                     ) : (
                       <>
                         <Gauge className="w-4 h-4" />
-                        <span>{vehicle.current_mileage?.toLocaleString() || 0} mi</span>
+                        <span>{km(vehicle.current_mileage || 0).toLocaleString('de-DE')} km</span>
                       </>
                     )}
                   </div>
@@ -401,12 +402,12 @@ function Vehicles() {
                           <div className="text-sm text-muted mt-1">
                             {usesHours(vehicle.type)
                               ? task.frequency_hours && `Every ${task.frequency_hours} hrs`
-                              : task.frequency_miles && `Every ${task.frequency_miles.toLocaleString()} mi`
+                              : task.frequency_miles && `Every ${km(task.frequency_miles).toLocaleString('de-DE')} km`
                             }
                             {task.frequency_days && ` | Every ${task.frequency_days} days`}
                             {task.next_due_date && (
                               <span className="ml-2 text-cyan-400">
-                                | Due: {format(new Date(task.next_due_date), 'MM/dd/yyyy')}
+                                | Due: {format(new Date(task.next_due_date), 'dd.MM.yyyy')}
                               </span>
                             )}
                             {task.last_completed && (
@@ -428,7 +429,7 @@ function Vehicles() {
                             onClick={() => {
                               setCompleteModal({ ...task, vehicleType: vehicle.type })
                               setCompleteData({
-                                mileage_at: vehicle.current_mileage?.toString() || '',
+                                mileage_at: String(km(vehicle.current_mileage)),
                                 hours_at: vehicle.current_hours?.toString() || '',
                                 cost: '',
                                 notes: '',
@@ -479,7 +480,7 @@ function Vehicles() {
                               )}
                             </div>
                             <div className="text-xs text-muted mt-1">
-                              {task.due_date ? format(new Date(task.due_date), 'MM/dd/yyyy') : 'No due date'}
+                              {task.due_date ? format(new Date(task.due_date), 'dd.MM.yyyy') : 'No due date'}
                               {task.due_time && ` at ${formatTime(task.due_time)}`}
                             </div>
                           </div>
@@ -596,7 +597,7 @@ function Vehicles() {
                   </>
                 ) : (
                   <>
-                    <label className="block text-sm text-muted mb-1">Current Mileage</label>
+                    <label className="block text-sm text-muted mb-1">Odometer (km)</label>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -678,7 +679,7 @@ function Vehicles() {
                 </div>
               ) : (
                 <div>
-                  <label className="block text-sm text-muted mb-1">Every X Miles (recurring)</label>
+                  <label className="block text-sm text-muted mb-1">Every X km (recurring)</label>
                   <input
                     type="number"
                     value={maintFormData.frequency_miles}
@@ -724,7 +725,7 @@ function Vehicles() {
                 </div>
               ) : (
                 <div>
-                  <label className="block text-sm text-muted mb-1">Mileage at Last Service</label>
+                  <label className="block text-sm text-muted mb-1">Odometer at Last Service (km)</label>
                   <input
                     type="number"
                     value={maintFormData.last_mileage}
@@ -843,14 +844,14 @@ function Vehicles() {
                   </>
                 ) : (
                   <>
-                    <label className="block text-sm text-muted mb-1">Current Mileage</label>
+                    <label className="block text-sm text-muted mb-1">Odometer (km)</label>
                     <input
                       type="text"
                       inputMode="numeric"
                       value={completeData.mileage_at}
                       onChange={(e) => setCompleteData({ ...completeData, mileage_at: e.target.value.replace(/[^0-9]/g, '') })}
                       className="w-full bg-surface-soft rounded-lg px-4 py-2"
-                      placeholder="Current mileage"
+                      placeholder="Odometer (km)"
                     />
                   </>
                 )}

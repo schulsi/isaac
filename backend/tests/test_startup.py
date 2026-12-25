@@ -14,6 +14,7 @@ class StartupTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]),
                        DATABASE_URL="sqlite+aiosqlite:///./data/test.db",
+                       TIMEZONE="Europe/Berlin", LATITUDE="52.52", LONGITUDE="13.405",
                        SECRET_KEY="test-only", ISAAC_SECRET_BACKEND="file")
             subprocess.run([sys.executable, __file__], cwd=work, env=env,
                            check=True, timeout=60)
@@ -39,6 +40,20 @@ def smoke_test():
         health = client.get("/health")
         assert health.status_code == 200 and health.json()["scheduler_running"]
         app.dependency_overrides[require_auth] = lambda: User(id=1, role=UserRole.ADMIN)
+        settings = client.get("/settings/").json()["settings"]
+        assert settings["timezone"]["value"] == "Europe/Berlin"
+        assert settings["time_format"]["value"] == "24h"
+        with patch("services.weather.DWDForecastService.get_current_observation", return_value={
+            "temp_outdoor": 32, "humidity_outdoor": 72, "feels_like": 30,
+            "wind_speed": 5, "wind_direction": "SW", "text_description": "Cloudy",
+            "timestamp": "2026-03-29T01:00:00+00:00",
+        }):
+            dashboard = client.get("/dashboard/").json()
+            assert dashboard["weather"]["temperature"] == 32
+            assert len(dashboard["sun_moon"]["sunrise"]) == 5
+            assert client.get("/weather/current/").json()["source"] == "dwd-icon"
+        with patch("services.weather.DWDForecastService.get_warnings", return_value=None):
+            assert client.get("/weather/warnings/").status_code == 503
         item = client.post("/lists/", json={"name": "Garden"}).json()
         params = {"list_id": item["id"]}
         task = client.post("/tasks/", json={"title": "Water herbs", **params})

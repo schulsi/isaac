@@ -34,9 +34,9 @@ async def require_setup_not_complete(db: AsyncSession = Depends(get_db)):
 class SetupWizardRequest(BaseModel):
     """Setup wizard configuration"""
     farm_name: str = Field(..., min_length=1, max_length=100)
-    timezone: str = Field(default="America/New_York")
-    latitude: float = Field(default=40.7128, ge=-90, le=90)
-    longitude: float = Field(default=-74.0060, ge=-180, le=180)
+    timezone: str = Field(default="Europe/Berlin")
+    latitude: float = Field(default=48.0764, ge=-90, le=90)
+    longitude: float = Field(default=7.7248, ge=-180, le=180)
     usda_zone: Optional[str] = Field(default=None, description="USDA Hardiness Zone (e.g., 9b)")
 
     # Admin account

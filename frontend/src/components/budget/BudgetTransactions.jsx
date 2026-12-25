@@ -144,7 +144,7 @@ function BudgetTransactions() {
   // "Pots of money" = variable spending + transfer categories (not fixed bills)
   const potCategories = [...variableCategories, ...transferCategories]
 
-  const fmt = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0)
+  const fmt = (n) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n || 0)
 
   // Find the Money Market account for defaulting
   const moneyMarketAcct = accounts.find(a => a.name === 'Money Market' && a.is_active)

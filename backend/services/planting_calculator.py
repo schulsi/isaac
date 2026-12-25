@@ -134,8 +134,8 @@ def _get_frost_date(mm_dd: str, year: int) -> date:
 
 def calculate_planting_schedule(
     seeds: list,
-    last_frost_mm_dd: str = "02/15",
-    first_frost_mm_dd: str = "12/15",
+    last_frost_mm_dd: str = "05/15",
+    first_frost_mm_dd: str = "10/15",
     year: int = None
 ) -> Dict:
     """Calculate full year planting schedule from seed data and frost dates.

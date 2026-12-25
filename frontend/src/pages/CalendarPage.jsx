@@ -50,7 +50,7 @@ function CalendarPage() {
     setLoading(true)
     try {
       if (view === 'week') {
-        const weekStart = startOfWeek(currentDate, { weekStartsOn: 0 })
+        const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 })
         const response = await getCalendarWeek(
           weekStart.getFullYear(),
           weekStart.getMonth() + 1,
@@ -238,14 +238,14 @@ function CalendarPage() {
   const getNavTitle = () => {
     if (view === 'month') return format(currentDate, 'MMMM yyyy')
     if (view === 'week') {
-      const weekStart = startOfWeek(currentDate, { weekStartsOn: 0 })
+      const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 })
       const weekEnd = addDays(weekStart, 6)
       if (weekStart.getMonth() === weekEnd.getMonth()) {
-        return `${format(weekStart, 'MM/dd')} - ${format(weekEnd, 'MM/dd/yyyy')}`
+        return `${format(weekStart, 'dd.MM.')} - ${format(weekEnd, 'dd.MM.yyyy')}`
       }
-      return `${format(weekStart, 'MM/dd')} - ${format(weekEnd, 'MM/dd/yyyy')}`
+      return `${format(weekStart, 'dd.MM.')} - ${format(weekEnd, 'dd.MM.yyyy')}`
     }
-    return format(currentDate, 'MM/dd/yyyy')
+    return format(currentDate, 'dd.MM.yyyy')
   }
 
   return (
@@ -476,7 +476,7 @@ function MonthView({ currentDate, events, selectedDate, onDayClick, onAddEvent, 
   const monthStart = startOfMonth(currentDate)
   const monthEnd = endOfMonth(currentDate)
   const days = eachDayOfInterval({ start: monthStart, end: monthEnd })
-  const startDay = monthStart.getDay()
+  const startDay = (monthStart.getDay() + 6) % 7
   const paddedDays = [...Array(startDay).fill(null), ...days]
 
   return (
@@ -484,7 +484,7 @@ function MonthView({ currentDate, events, selectedDate, onDayClick, onAddEvent, 
       <div className="min-w-[320px]">
         {/* Day Headers */}
         <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2">
-          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
             <div key={day} className="text-center text-xs sm:text-sm font-medium py-1 sm:py-2" style={{ color: 'var(--color-text-muted)' }}>
               {day.substring(0, 1)}<span className="hidden sm:inline">{day.substring(1)}</span>
           </div>
@@ -639,7 +639,7 @@ function calculateEventPositions(events) {
 
 // Week View Component
 function WeekView({ currentDate, currentTime, events, scrollRef, onEventClick, onAddEvent, onToggleComplete, formatTime }) {
-  const weekStart = startOfWeek(currentDate, { weekStartsOn: 0 })
+  const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 })
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
 
   // Get all-day events and timed events for a day
@@ -1004,7 +1004,7 @@ function DayDetailPanel({ selectedDate, events, onAddEvent, onEditEvent, onDelet
     <div className="rounded-xl p-4" style={{ backgroundColor: 'var(--color-bg-surface)', border: '1px solid var(--color-border-default)' }}>
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold" style={{ color: 'var(--color-text-primary)' }}>
-          {format(selectedDate, 'MM/dd/yyyy')}
+          {format(selectedDate, 'dd.MM.yyyy')}
         </h3>
         <button
           onClick={onAddEvent}

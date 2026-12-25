@@ -1,3 +1,4 @@
+import { displaySettings as metricSettings, apiSetting, celsius, metric } from '../units'
 import React, { useState, useEffect } from 'react'
 import { Settings as SettingsIcon, Save, RotateCcw, Mail, Thermometer, RefreshCw, Send, Calendar, Bell, PawPrint, Leaf, Wrench, Clock, Eye, EyeOff, Book, Users, UserPlus, Shield, Trash2, ToggleLeft, ToggleRight, Edit2, Key, X, Check, ShieldCheck, ChevronDown, ChevronRight, Plus, MapPin, Cloud, Server, HardDrive, AlertTriangle, MessageSquare, ExternalLink, Sun, Moon, Languages, UsersRound, Target, FileText, Search, Upload, Image, Bot, Download } from 'lucide-react'
 import { getSettings, updateSetting, resetSetting, resetAllSettings, testColdProtectionEmail, testCalendarSync, testDailyDigest, testGearAlerts, testTrainingAlerts, testMedicalAlerts, testTeamAlertsDigest, testMonthlyPlantingDigest, getUsers, createUser, updateUser, updateUserRole, toggleUserStatus, deleteUser, resetUserPassword, inviteUser, resendInvite, getRoles, createRole, updateRole, deleteRole, getPermissionCategories, getStorageStats, clearLogs, getVersionInfo, updateApplication, pushToProduction, pullFromProduction, checkFeedbackEnabled, getMyFeedback, updateMyFeedback, deleteMyFeedback, submitFeedback, getLogFiles, getAppLogs, clearAppLogs, uploadTeamLogo, runHealthCheck, getHealthLogs, getHealthSummary, clearHealthLogs, getAllInsights, createInsight, updateInsight, deleteInsight, regenerateInsights } from '../services/api'
@@ -128,8 +129,9 @@ function Settings() {
   const fetchSettings = async () => {
     try {
       const response = await getSettings()
-      setSettings(response.data.settings)
-      setOriginalSettings(JSON.parse(JSON.stringify(response.data.settings)))
+      const displayed = metricSettings(response.data.settings)
+      setSettings(displayed)
+      setOriginalSettings(JSON.parse(JSON.stringify(displayed)))
       setHasChanges(false)
       // Parse team_values JSON
       const teamValuesStr = response.data.settings?.team_values?.value
@@ -640,7 +642,7 @@ function Settings() {
 
       // Update each changed setting
       for (const key of changedKeys) {
-        await updateSetting(key, settings[key].value)
+        await updateSetting(key, apiSetting(key, settings[key].value))
       }
 
       // If theme was changed, do a hard reload to apply all CSS changes
@@ -665,11 +667,11 @@ function Settings() {
   }
 
   const handleReset = async (key) => {
-    if (!confirm(`Reset ${key.replace(/_/g, ' ')} to default value?`)) return
+    if (!confirm(`Reset ${key === 'rain_warning_inches' ? 'Rain warning' : key.replace(/_/g, ' ')} to default value?`)) return
     try {
       await resetSetting(key)
       await fetchSettings()
-      setMessage({ type: 'success', text: `Reset ${key.replace(/_/g, ' ')} to default` })
+      setMessage({ type: 'success', text: `Reset ${key === 'rain_warning_inches' ? 'Rain warning' : key.replace(/_/g, ' ')} to default` })
       setTimeout(() => setMessage(null), 3000)
     } catch (error) {
       console.error('Failed to reset setting:', error)
@@ -699,7 +701,7 @@ function Settings() {
       const response = await testColdProtectionEmail()
       setMessage({
         type: 'success',
-        text: `Test email sent! Included ${response.data.plants.length} plants (forecast low: ${response.data.forecast_low}°F)`
+        text: `Test email sent! Included ${response.data.plants.length} plants (forecast low: ${metric(celsius(response.data.forecast_low))} °C)`
       })
       setTimeout(() => setMessage(null), 5000)
     } catch (error) {
@@ -1134,7 +1136,7 @@ function Settings() {
         <div className="flex items-start justify-between mb-2">
           <div>
             <h4 className="font-medium capitalize">
-              {key.replace(/_/g, ' ')}
+              {key === 'rain_warning_inches' ? 'Rain warning' : key.replace(/_/g, ' ')}
               {isChanged && <span className="ml-2 text-xs text-farm-green">(modified)</span>}
             </h4>
             <p className="text-sm text-muted">{setting.description}</p>
@@ -1956,7 +1958,7 @@ function Settings() {
               <p className="text-sm text-muted mb-4">
                 Connect your Ambient Weather station for real-time local weather data.
                 Get API keys from <a href="https://ambientweather.net/account" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">ambientweather.net/account</a>.
-                Leave blank to use NWS forecast data only.
+                Leave blank to use DWD ICON via Open-Meteo. Coordinates are also used for official DWD warnings.
               </p>
               <div className="space-y-4">
                 {weatherApiSettings.map(key => renderSettingCard(key))}
@@ -2239,7 +2241,7 @@ function Settings() {
                     <button
                       onClick={() => handleChange('time_format', '12h')}
                       className={`px-4 py-2 rounded-lg transition-colors ${
-                        settings.time_format?.value === '12h' || !settings.time_format?.value
+                        settings.time_format?.value === '12h'
                           ? 'bg-farm-green text-white'
                           : 'bg-surface-soft text-muted hover:bg-surface-hover'
                       }`}
@@ -2249,7 +2251,7 @@ function Settings() {
                     <button
                       onClick={() => handleChange('time_format', '24h')}
                       className={`px-4 py-2 rounded-lg transition-colors ${
-                        settings.time_format?.value === '24h'
+                        settings.time_format?.value !== '12h'
                           ? 'bg-farm-green text-white'
                           : 'bg-surface-soft text-muted hover:bg-surface-hover'
                       }`}
@@ -2509,7 +2511,7 @@ function Settings() {
                           <h4 className="font-medium text-sm mb-1">{insight.title}</h4>
                           <p className="text-xs text-secondary whitespace-pre-wrap line-clamp-3">{insight.content}</p>
                           <div className="text-xs text-muted mt-1">
-                            {insight.created_at && new Date(insight.created_at).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            {insight.created_at && new Date(insight.created_at).toLocaleString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                           </div>
                         </>
                       )}
@@ -3121,7 +3123,7 @@ function Settings() {
                             })}
                           </div>
                           <p className="text-xs text-muted mt-2">
-                            Last check: {new Date(healthSummary.latest.checked_at).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            Last check: {new Date(healthSummary.latest.checked_at).toLocaleString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                           </p>
                         </div>
                       )}
@@ -3236,7 +3238,7 @@ function Settings() {
                                 <div className="flex items-center gap-2 min-w-0">
                                   <span className="text-muted text-xs flex-shrink-0">{isExpanded ? '▼' : '▶'}</span>
                                   <span className="text-secondary text-xs flex-shrink-0">
-                                    {new Date(log.checked_at).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                    {new Date(log.checked_at).toLocaleString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                   </span>
                                   {issues.length > 0 && !isExpanded && (
                                     <span className="text-xs truncate" style={{ color: 'var(--color-warning-700)' }}>
@@ -3646,11 +3648,11 @@ function Settings() {
                               </div>
                             )}
                             <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-                              Submitted {new Date(fb.created_at).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
+                              Submitted {new Date(fb.created_at).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })}
                               {fb.submitted_by && ` by ${fb.submitted_by}`}
                               {fb.completed_at && (
                                 <span className="ml-2 text-green-500">
-                                  • Completed {new Date(fb.completed_at).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
+                                  • Completed {new Date(fb.completed_at).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })}
                                 </span>
                               )}
                             </p>
@@ -3755,7 +3757,7 @@ function Settings() {
                 </div>
                 {versionInfo.git?.commit_date && (
                   <div className="text-xs text-muted mt-1">
-                    Last updated: {new Date(versionInfo.git.commit_date).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
+                    Last updated: {new Date(versionInfo.git.commit_date).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })}
                   </div>
                 )}
               </div>
@@ -3921,7 +3923,7 @@ function Settings() {
         <ul className="list-disc list-inside space-y-1">
           <li>Make your changes, then click "Save Changes" to apply them</li>
           <li>Email recipients should be comma-separated for multiple addresses</li>
-          <li>Cold protection buffer accounts for forecast inaccuracy (NOAA can be off by 6-7 degrees)</li>
+          <li>Cold protection buffer accounts for forecast inaccuracy (temperature difference in °C)</li>
           <li>The sunset cold protection email is sent 1 hour before sunset if plants need covering</li>
         </ul>
       </div>

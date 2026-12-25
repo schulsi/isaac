@@ -139,10 +139,10 @@ function MemberDossier({ member, settings, onEdit, onDelete, onUpdate }) {
     )
   }
 
-  // Format date (mm/dd/yyyy)
+  // Format date (dd.mm.yyyy)
   const formatDate = (dateStr) => {
     if (!dateStr) return 'N/A'
-    return new Date(dateStr).toLocaleDateString('en-US', {
+    return new Date(dateStr).toLocaleDateString('de-DE', {
       month: '2-digit',
       day: '2-digit',
       year: 'numeric'
@@ -964,7 +964,7 @@ function MemberDossier({ member, settings, onEdit, onDelete, onUpdate }) {
               )}
               {member.is_sick && member.sick_since && (
                 <p className="text-xs text-muted">
-                  Sick since: {new Date(member.sick_since).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
+                  Sick since: {new Date(member.sick_since).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' })}
                   {member.sick_notes && ` - ${member.sick_notes}`}
                 </p>
               )}
@@ -1035,7 +1035,7 @@ function MedicalAppointmentsSection({ member, appointments, onUpdate }) {
 
   const formatDate = (dateStr) => {
     if (!dateStr) return 'N/A'
-    return new Date(dateStr).toLocaleDateString('en-US', {
+    return new Date(dateStr).toLocaleDateString('de-DE', {
       month: '2-digit',
       day: '2-digit',
       year: 'numeric'
@@ -2025,7 +2025,7 @@ function HealthDataTab({ member, settings, weightHistory, vitalsHistory, vitalsA
                 </div>
 
                 <div className="text-xs text-muted text-right">
-                  Analyzed: {new Date(readinessAnalysis.analyzed_at).toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  Analyzed: {new Date(readinessAnalysis.analyzed_at).toLocaleString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                 </div>
               </div>
             )}
@@ -3163,7 +3163,7 @@ function FitnessTab({ member, settings, formatDate }) {
                           <div className="flex items-center gap-2">
                             <span>{typeLabel?.icon || ''}</span>
                             <span className="text-secondary">{typeLabel?.label || w.type}</span>
-                            <span className="text-xs text-muted">{w.date ? new Date(w.date).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : ''}</span>
+                            <span className="text-xs text-muted">{w.date ? new Date(w.date).toLocaleDateString('de-DE', { month: '2-digit', day: '2-digit', year: 'numeric' }) : ''}</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className={`px-1.5 py-0.5 rounded text-xs ${

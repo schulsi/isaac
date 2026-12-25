@@ -1,3 +1,5 @@
+import DwdWarnings from './DwdWarnings'
+import { celsius, kmh, mm, metric } from '../units'
 import React, { useState, useEffect } from 'react'
 import {
   Sun,
@@ -47,9 +49,9 @@ function WeatherWidget({ weather, className = '' }) {
 
   if (!weather) {
     return (
-      <div className="bg-surface rounded-xl p-6 animate-pulse">
-        <div className="h-8 bg-surface-soft rounded w-1/2 mb-4"></div>
-        <div className="h-16 bg-surface-soft rounded w-full"></div>
+      <div className="bg-surface rounded-xl p-6">
+        <DwdWarnings />
+        Weather unavailable
       </div>
     )
   }
@@ -126,15 +128,16 @@ function WeatherWidget({ weather, className = '' }) {
            background: getWidgetBackground(),
            border: '1px solid var(--color-border-default)'
          }}>
+      <DwdWarnings />
       <div className="flex items-center justify-between">
         {/* Main temp and icon */}
         <div className="flex items-center gap-3">
-          <div className="scale-75 origin-left">{getWeatherIcon()}</div>
+          <div className="scale-75 origin-left">{weather.conditions ? getForecastIcon(weather.conditions) : getWeatherIcon()}</div>
           <div>
             <div className="text-4xl font-bold" style={{ color: getTempColor(weather.temperature) }}>
-              {Math.round(weather.temperature)}°
+              {metric(celsius(weather.temperature))} °C
             </div>
-            <div className="text-sm" style={{ color: 'var(--color-text-primary)' }}>{getConditionText()}</div>
+            <div className="text-sm" style={{ color: 'var(--color-text-primary)' }}>{weather.conditions || getConditionText()}</div>
           </div>
         </div>
 
@@ -143,13 +146,13 @@ function WeatherWidget({ weather, className = '' }) {
           <div className="flex items-center gap-1">
             <TrendingUp className="w-3 h-3" style={{ color: 'var(--color-error-600)' }} />
             <span className="font-semibold" style={{ color: 'var(--color-error-600)' }}>
-              {weather.temp_high_today ? Math.round(weather.temp_high_today) : '--'}°
+              {metric(celsius(weather.temp_high_today), 0)}°
             </span>
           </div>
           <div className="flex items-center gap-1">
             <TrendingDown className="w-3 h-3" style={{ color: 'var(--color-teal-600)' }} />
             <span className="font-semibold" style={{ color: 'var(--color-teal-600)' }}>
-              {weather.temp_low_today ? Math.round(weather.temp_low_today) : '--'}°
+              {metric(celsius(weather.temp_low_today), 0)}°
             </span>
           </div>
           {/* Rain Forecast Indicator */}
@@ -183,7 +186,7 @@ function WeatherWidget({ weather, className = '' }) {
         <div className="flex items-center gap-1.5">
           <Thermometer className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--color-text-secondary)' }} />
           <span style={{ color: 'var(--color-text-primary)' }}>Feels</span>
-          <span className="font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{Math.round(weather.feels_like)}°</span>
+          <span className="font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{metric(celsius(weather.feels_like))} °C</span>
         </div>
         <div className="flex items-center gap-1.5">
           <Droplets className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--color-teal-600)' }} />
@@ -193,12 +196,12 @@ function WeatherWidget({ weather, className = '' }) {
         <div className="flex items-center gap-1.5">
           <Wind className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--color-text-secondary)' }} />
           <span style={{ color: 'var(--color-text-primary)' }}>Wind</span>
-          <span className="font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{Math.round(weather.wind_speed)} {weather.wind_direction}</span>
+          <span className="font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{metric(kmh(weather.wind_speed))} km/h {weather.wind_direction}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <CloudRain className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--color-teal-600)' }} />
           <span style={{ color: 'var(--color-text-primary)' }}>Rain</span>
-          <span className="font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{weather.rain_today?.toFixed(2) || '0'}"</span>
+          <span className="font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{metric(mm(weather.rain_today))} mm</span>
         </div>
       </div>
 
@@ -231,11 +234,11 @@ function WeatherWidget({ weather, className = '' }) {
                   {getForecastIcon(day.forecast)}
                 </div>
                 <div className="flex justify-center gap-1 text-sm">
-                  {day.high && (
-                    <span className="font-semibold" style={{ color: 'var(--color-error-600)' }}>{day.high}°</span>
+                  {day.high != null && (
+                    <span className="font-semibold" style={{ color: 'var(--color-error-600)' }}>{metric(celsius(day.high), 0)}°</span>
                   )}
-                  {day.low && (
-                    <span style={{ color: 'var(--color-teal-600)' }}>{day.low}°</span>
+                  {day.low != null && (
+                    <span style={{ color: 'var(--color-teal-600)' }}>{metric(celsius(day.low), 0)}°</span>
                   )}
                 </div>
                 <div className="text-[10px] leading-tight line-clamp-2 mt-1"
@@ -255,7 +258,7 @@ function WeatherWidget({ weather, className = '' }) {
 
       {/* Last updated */}
       <div className="text-[10px] mt-1 text-right flex-shrink-0" style={{ color: 'var(--color-text-muted)' }}>
-        Updated:{' '}
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">DWD ICON via Open-Meteo</a> · Updated:{' '}
         {weather.reading_time
           ? formatTimeFromDate(weather.reading_time)
           : 'Unknown'}

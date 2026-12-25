@@ -105,12 +105,12 @@ export function SettingsProvider({ children }) {
   }
 
   // Get the configured timezone (defaults to America/New_York)
-  const getTimezone = () => getSetting('timezone', 'America/New_York')
+  const getTimezone = () => getSetting('timezone', 'Europe/Berlin')
 
   // Time formatting helper (for HH:MM strings)
   const formatTime = (timeStr) => {
     if (!timeStr) return ''
-    const format = getSetting('time_format', '12h')
+    const format = getSetting('time_format', '24h')
 
     // Parse time string (HH:MM or HH:MM:SS)
     const parts = timeStr.split(':')
@@ -135,24 +135,24 @@ export function SettingsProvider({ children }) {
     const tz = getTimezone()
     const dateObj = date instanceof Date ? date : new Date(date)
     if (isNaN(dateObj.getTime())) return ''
-    const timeFormat = getSetting('time_format', '12h')
+    const timeFormat = getSetting('time_format', '24h')
 
     const defaultOptions = {
       timeZone: tz,
-      hour: 'numeric',
+      hour: '2-digit',
       minute: '2-digit',
       hour12: timeFormat === '12h',
       ...options
     }
 
     try {
-      return new Intl.DateTimeFormat('en-US', defaultOptions).format(dateObj)
+      return new Intl.DateTimeFormat('de-DE', defaultOptions).format(dateObj)
     } catch (e) {
-      return new Intl.DateTimeFormat('en-US', { ...defaultOptions, timeZone: 'America/New_York' }).format(dateObj)
+      return new Intl.DateTimeFormat('de-DE', { ...defaultOptions, timeZone: 'Europe/Berlin' }).format(dateObj)
     }
   }
 
-  // Format a Date object in the configured timezone (default: mm/dd/yyyy)
+  // Format a Date object in the configured timezone (default: dd.mm.yyyy)
   const formatDate = (date, options = {}) => {
     if (!date) return ''
     const tz = getTimezone()
@@ -169,7 +169,7 @@ export function SettingsProvider({ children }) {
     }
     if (isNaN(dateObj.getTime())) return ''
 
-    // Default to mm/dd/yyyy format
+    // Default to dd.mm.yyyy format
     const defaultOptions = {
       timeZone: tz,
       month: '2-digit',
@@ -179,10 +179,10 @@ export function SettingsProvider({ children }) {
     }
 
     try {
-      return new Intl.DateTimeFormat('en-US', defaultOptions).format(dateObj)
+      return new Intl.DateTimeFormat('de-DE', defaultOptions).format(dateObj)
     } catch (e) {
       // Fallback if timezone is invalid
-      return new Intl.DateTimeFormat('en-US', { ...defaultOptions, timeZone: 'America/New_York' }).format(dateObj)
+      return new Intl.DateTimeFormat('de-DE', { ...defaultOptions, timeZone: 'Europe/Berlin' }).format(dateObj)
     }
   }
 
@@ -197,7 +197,7 @@ export function SettingsProvider({ children }) {
       const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
       return formatter.format(dateObj)
     } catch (e) {
-      return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(dateObj)
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(dateObj)
     }
   }
 
@@ -207,23 +207,23 @@ export function SettingsProvider({ children }) {
     const tz = getTimezone()
     const dateObj = date instanceof Date ? date : new Date(date)
     if (isNaN(dateObj.getTime())) return ''
-    const timeFormat = getSetting('time_format', '12h')
+    const timeFormat = getSetting('time_format', '24h')
 
     const defaultOptions = {
       timeZone: tz,
       year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
       minute: '2-digit',
       hour12: timeFormat === '12h',
       ...options
     }
 
     try {
-      return new Intl.DateTimeFormat('en-US', defaultOptions).format(dateObj)
+      return new Intl.DateTimeFormat('de-DE', defaultOptions).format(dateObj)
     } catch (e) {
-      return new Intl.DateTimeFormat('en-US', { ...defaultOptions, timeZone: 'America/New_York' }).format(dateObj)
+      return new Intl.DateTimeFormat('de-DE', { ...defaultOptions, timeZone: 'Europe/Berlin' }).format(dateObj)
     }
   }
 
@@ -234,7 +234,7 @@ export function SettingsProvider({ children }) {
     const now = new Date()
 
     try {
-      const parts = new Intl.DateTimeFormat('en-US', {
+      const parts = new Intl.DateTimeFormat('de-DE', {
         timeZone: tz,
         year: 'numeric',
         month: '2-digit',

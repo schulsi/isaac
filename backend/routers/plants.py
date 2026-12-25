@@ -141,6 +141,7 @@ class PlantUpdate(BaseModel):
     frost_sensitive: Optional[bool] = None
     needs_cover_below_temp: Optional[float] = Field(None, ge=-50, le=120)
     heat_tolerant: Optional[bool] = None
+    needs_shade_above_temp: Optional[float] = Field(None, ge=0, le=150)
     drought_tolerant: Optional[bool] = None
 
     water_schedule: Optional[str] = Field(None, max_length=200)

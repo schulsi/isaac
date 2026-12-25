@@ -10,14 +10,14 @@ function SunMoonWidget({ data, className = '' }) {
     const calculateTimeUntil = () => {
       const now = new Date()
 
-      // Parse times like "7:21 AM" or "5:35 PM"
+      // Accept both the 24-hour API and older 12-hour responses.
       const parseTime = (timeStr) => {
         if (!timeStr) return null
-        const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)/i)
+        const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?$/i)
         if (!match) return null
         let hours = parseInt(match[1], 10)
         const minutes = parseInt(match[2], 10)
-        const ampm = match[3].toUpperCase()
+        const ampm = match[3]?.toUpperCase()
         if (ampm === 'PM' && hours !== 12) hours += 12
         if (ampm === 'AM' && hours === 12) hours = 0
         const result = new Date(now)

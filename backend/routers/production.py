@@ -929,7 +929,7 @@ async def send_sale_receipt(
         "unit": sale.unit,
         "unit_price": sale.unit_price,
         "total_price": (custom.total if custom and custom.total is not None else None) or sale.total_price or 0,
-        "sale_date": sale.sale_date.strftime("%m/%d/%Y") if sale.sale_date else "",
+        "sale_date": sale.sale_date.strftime("%d.%m.%Y") if sale.sale_date else "",
         "custom_message": custom.custom_message if custom else None,
     }
 
@@ -1355,7 +1355,7 @@ async def send_payment_receipt(
         "payment_type": payment.payment_type.value if payment.payment_type else "",
         "payment_method": payment.payment_method.value if payment.payment_method else "",
         "amount": payment.amount or 0,
-        "payment_date": payment.payment_date.strftime("%m/%d/%Y") if payment.payment_date else "",
+        "payment_date": payment.payment_date.strftime("%d.%m.%Y") if payment.payment_date else "",
         "reference": payment.reference or "",
     }
 
@@ -1466,8 +1466,8 @@ async def send_order_receipt(
         "customer_name": (custom.customer_name if custom and custom.customer_name else None) or order.customer_name or "",
         "description": (custom.description if custom and custom.description else None) or order.description or "",
         "portion_type": order.portion_type.value if order.portion_type else None,
-        "order_date": order.order_date.strftime("%m/%d/%Y") if order.order_date else "",
-        "completed_date": order.completed_date.strftime("%m/%d/%Y") if order.completed_date else "",
+        "order_date": order.order_date.strftime("%d.%m.%Y") if order.order_date else "",
+        "completed_date": order.completed_date.strftime("%d.%m.%Y") if order.completed_date else "",
         "status": order.status.value if order.status else "",
         "estimated_weight": order.estimated_weight,
         "actual_weight": order.actual_weight,
@@ -1483,7 +1483,7 @@ async def send_order_receipt(
                 "payment_type": p.payment_type.value if p.payment_type else "",
                 "payment_method": p.payment_method.value if p.payment_method else "",
                 "amount": p.amount or 0,
-                "payment_date": p.payment_date.strftime("%m/%d/%Y") if p.payment_date else "",
+                "payment_date": p.payment_date.strftime("%d.%m.%Y") if p.payment_date else "",
                 "reference": p.reference or "",
             }
             for p in payments
@@ -1565,7 +1565,7 @@ async def send_order_invoice(
         "customer_name": (custom.customer_name if custom and custom.customer_name else None) or order.customer_name or "",
         "description": (custom.description if custom and custom.description else None) or order.description or "",
         "portion_type": order.portion_type.value if order.portion_type else None,
-        "order_date": order.order_date.strftime("%m/%d/%Y") if order.order_date else "",
+        "order_date": order.order_date.strftime("%d.%m.%Y") if order.order_date else "",
         "status": order.status.value if order.status else "",
         "estimated_weight": order.estimated_weight,
         "actual_weight": order.actual_weight,
@@ -2500,7 +2500,7 @@ async def send_scheduled_invoice_now(
         "customer_name": order.customer_name or "",
         "description": order.description or "",
         "portion_type": order.portion_type.value if order.portion_type else None,
-        "order_date": order.order_date.strftime("%m/%d/%Y") if order.order_date else "",
+        "order_date": order.order_date.strftime("%d.%m.%Y") if order.order_date else "",
         "estimated_weight": order.estimated_weight,
         "actual_weight": order.actual_weight,
         "price_per_pound": order.price_per_pound,

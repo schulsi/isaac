@@ -32,10 +32,10 @@ class Settings(BaseSettings):
     port: int = 8000
 
     # Timezone & Location
-    timezone: str = "America/New_York"
-    usda_zone: str = "9b"
-    latitude: float = 28.913413  # Oxford, FL
-    longitude: float = -82.093794
+    timezone: str = "Europe/Berlin"
+    usda_zone: str = "7b"
+    latitude: float = 48.0764  # 79268 Bötzingen
+    longitude: float = 7.7248
 
     # Ambient Weather API
     awn_api_key: Optional[str] = Field(default=None, description="Ambient Weather API Key")

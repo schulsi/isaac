@@ -244,7 +244,7 @@ Manage external workers and farm hands with multi-language support.
 ### Weather Integration
 
 - **Ambient Weather** integration — real-time data from your personal weather station every 5 minutes
-- **NOAA fallback** — if no weather station, Isaac uses National Weather Service data based on your coordinates
+- **German weather** — DWD ICON forecasts via Open-Meteo and official DWD municipal warnings use the coordinates in Settings. [Configure this fork](docker/README.md#germany).
 - **Conditions tracked**: temperature (indoor/outdoor), humidity, wind speed/gust/direction, barometric pressure, rain rate, UV index, solar radiation
 - **Weather alerts** — configurable thresholds for frost, freeze, heat, wind, and heavy rain
 - **Frost protection emails** — automatic alerts when tonight's forecast threatens your plants
@@ -356,7 +356,7 @@ Both options require **zero port forwarding** and **never expose your home IP**.
 | Service | What It Does |
 |---------|-------------|
 | **[Ambient Weather](https://github.com/n0mad1k/isaac/wiki/Integrations#weather-ambient-weather-network)** | Real-time weather from your station, automatic frost/heat/wind alerts |
-| **[NOAA / NWS](https://github.com/n0mad1k/isaac/wiki/Integrations#no-weather-station)** | Fallback forecasts when no weather station is available |
+| **[DWD ICON / Open-Meteo](https://open-meteo.com/en/docs/dwd-api)** | Fallback forecasts when no weather station is available |
 | **[CalDAV](https://github.com/n0mad1k/isaac/wiki/Integrations#caldav-calendar-sync)** | Bi-directional calendar sync with iPhone and Android |
 | **[Email (SMTP)](https://github.com/n0mad1k/isaac/wiki/Integrations#email-notifications)** | Daily digest, weather alerts, task reminders, invoices |
 | **[AI Assistant](https://github.com/n0mad1k/isaac/wiki/Integrations#ai-assistant)** | Farm questions answered by Claude, ChatGPT, or Ollama |

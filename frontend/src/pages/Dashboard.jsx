@@ -39,11 +39,11 @@ function Dashboard() {
   // Format time in configured timezone
   const formatTimeInTz = (date, options) => {
     const tz = getTimezone()
-    const timeFormat = getSetting('time_format', '12h')
+    const timeFormat = getSetting('time_format', '24h')
     try {
-      return new Intl.DateTimeFormat('en-US', { timeZone: tz, ...options }).format(date)
+      return new Intl.DateTimeFormat('de-DE', { timeZone: tz, ...options }).format(date)
     } catch (e) {
-      return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', ...options }).format(date)
+      return new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', ...options }).format(date)
     }
   }
 
@@ -257,8 +257,8 @@ function Dashboard() {
           </h1>
           <div className="text-lg sm:text-xl md:text-2xl lg:text-3xl font-mono" style={{ color: 'var(--color-text-primary)' }}>
             {(() => {
-              const is12h = getSetting('time_format', '12h') === '12h'
-              const timeStr = formatTimeInTz(currentTime, { hour: 'numeric', minute: '2-digit', hour12: is12h })
+              const is12h = getSetting('time_format', '24h') === '12h'
+              const timeStr = formatTimeInTz(currentTime, { hour: '2-digit', minute: '2-digit', hour12: is12h })
               const ampm = is12h ? (formatTimeInTz(currentTime, { hour: 'numeric', hour12: true }).match(/(AM|PM)/i)?.[0] || '') : ''
               return (
                 <>

@@ -152,8 +152,8 @@ class BedPlantingUpdate(BaseModel):
 
 async def _get_frost_dates(db: AsyncSession) -> dict:
     """Get frost dates from app_settings with defaults."""
-    last_frost = "02/15"
-    first_frost = "12/15"
+    last_frost = "05/15"
+    first_frost = "10/15"
 
     result = await db.execute(
         select(AppSetting).where(AppSetting.key == "garden_last_frost_date")
@@ -1139,7 +1139,7 @@ async def get_garden_overview(
     try:
         tz = pytz.timezone(cfg.timezone)
     except Exception:
-        tz = pytz.timezone("America/New_York")
+        tz = pytz.timezone("Europe/Berlin")
 
     now = datetime.now(tz)
     today = now.date()

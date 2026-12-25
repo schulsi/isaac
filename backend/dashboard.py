@@ -15,12 +15,12 @@ from models.plants import Plant
 from models.livestock import Animal, AnimalType
 from models.tasks import Task, TaskCategory, TaskType
 from models.weather import WeatherReading, WeatherAlert
-from services.weather import WeatherService, NWSForecastService
+from services.weather import WeatherService, DWDForecastService
 
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 weather_service = WeatherService()
-forecast_service = NWSForecastService()
+forecast_service = DWDForecastService()
 
 
 # Response Schemas
