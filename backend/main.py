@@ -422,7 +422,6 @@ async def lifespan(app: FastAPI):
     await _run_encryption_audit(app)
 
     # Start scheduler
-    scheduler.bind_app(app)
     await scheduler.start()
     logger.info("Scheduler started")
 

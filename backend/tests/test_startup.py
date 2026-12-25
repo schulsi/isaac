@@ -1,0 +1,52 @@
+"""Run with python -m unittest discover -s tests from backend/."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+class StartupTest(unittest.TestCase):
+    def test_backend(self):
+        # Import in a fresh process so settings, logs and SQLite stay isolated.
+        with tempfile.TemporaryDirectory() as work:
+            env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]),
+                       DATABASE_URL="sqlite+aiosqlite:///./data/test.db",
+                       SECRET_KEY="test-only", ISAAC_SECRET_BACKEND="file")
+            subprocess.run([sys.executable, __file__], cwd=work, env=env,
+                           check=True, timeout=60)
+
+
+def smoke_test():
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    from main import app
+    from models.users import User, UserRole
+    from routers.auth import require_auth
+    from services.scheduler import SchedulerService
+    from services.encryption import encrypt_value, is_value_decryptable
+    from admin import cli
+
+    assert cli and is_value_decryptable(encrypt_value("example"))
+    assert not is_value_decryptable("enc::invalid")
+    with (
+        patch.object(SchedulerService, "schedule_sunset_reminder"),
+        patch.object(SchedulerService, "schedule_daily_digest"),
+        TestClient(app, client=("127.0.0.1", 50000)) as client,
+    ):
+        health = client.get("/health")
+        assert health.status_code == 200 and health.json()["scheduler_running"]
+        app.dependency_overrides[require_auth] = lambda: User(id=1, role=UserRole.ADMIN)
+        item = client.post("/lists/", json={"name": "Garden"}).json()
+        params = {"list_id": item["id"]}
+        task = client.post("/tasks/", json={"title": "Water herbs", **params})
+        assert task.is_success
+        assert client.get("/tasks/", params=params).json()[0]["id"] == task.json()["id"]
+        assert client.delete(f"/lists/{item['id']}").is_success
+        assert client.get("/tasks/", params=params).json() == []
+
+
+if __name__ == "__main__":
+    smoke_test()
