@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     awn_app_key: Optional[str] = Field(default=None, description="Ambient Weather Application Key")
     weather_poll_interval: int = 300  # seconds (5 minutes)
 
+    # Optional ntfy push notifications
+    ntfy_server: str = "https://ntfy.sh"
+    ntfy_topic: str = ""
+    ntfy_token: str = ""
+
     # Email Settings (Protonmail)
     smtp_host: str = "smtp.protonmail.ch"
     smtp_port: int = 587

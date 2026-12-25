@@ -14,6 +14,7 @@ from sqlalchemy import select, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 import math
 
+import ntfy_client
 from config import settings
 from astral import LocationInfo
 from astral.sun import sun
@@ -1967,7 +1968,13 @@ class SchedulerService:
                             flag_modified(task, "alerts_sent")
                             await db.commit()
 
-                            # Now send the alert email
+                            # Worker reminders are private to the assigned worker.
+                            if not task.assigned_to_worker_id:
+                                await ntfy_client.publish(
+                                    "Isaac · Task reminder",
+                                    f"{task.title} — {due_datetime:%d.%m.%Y %H:%M}",
+                                )
+
                             await self.send_task_reminder_email(task, minutes_before)
                             alerts_sent += 1
                             logger.info(f"Sent reminder for task '{task.title}' ({minutes_before} min before)")

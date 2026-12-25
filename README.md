@@ -366,6 +366,20 @@ Both options require **zero port forwarding** and **never expose your home IP**.
 
 ---
 
+### ntfy push notifications
+
+Subscribe to a topic in the ntfy app. Set `NTFY_TOPIC` in `docker/.env` or
+`backend/.env` and recreate the backend container or restart the local backend.
+An empty topic disables push. For a private server, set `NTFY_SERVER` to its
+HTTPS base URL (default `https://ntfy.sh`) and optionally set `NTFY_TOKEN`
+to a publish token.
+
+Subscribers receive task titles and due times at configured reminder intervals,
+except for worker-only tasks. New weather warnings and escalations from frost
+to freeze also trigger pushes. SMTP is optional. Development instances skip push.
+Anyone who knows an unprotected topic can read its messages. Use a protected
+topic for private data.
+
 ## Documentation
 
 Full documentation is available in the **[Isaac Wiki](https://github.com/n0mad1k/isaac/wiki)**:

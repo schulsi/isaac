@@ -19,6 +19,7 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 
+import ntfy_client
 from config import settings as config_settings
 from models.weather import WeatherReading, WeatherAlert, AlertSeverity
 from models.settings import AppSetting
@@ -553,6 +554,7 @@ class WeatherService:
         # Group related alert types (e.g., frost and freeze are related)
         cold_alerts = {"frost_warning", "freeze_warning"}
 
+        notifications = []
         for alert in alerts:
             # Check for existing alerts of the same type OR related types
             if alert.alert_type in cold_alerts:
@@ -576,6 +578,17 @@ class WeatherService:
                 logger.debug(f"Skipping {alert.alert_type} - dismissed alert exists")
                 continue
 
+            # Polling replaces active rows. Only push new events or frost escalation.
+            now = datetime.utcnow()
+            active_types = {
+                old.alert_type for old in existing_alerts
+                if old.expires_at is None or old.expires_at > now
+            }
+            if not active_types or (
+                alert.alert_type == "freeze_warning" and "freeze_warning" not in active_types
+            ):
+                notifications.append((alert.title, alert.message))
+
             # Delete only active alerts (not dismissed ones) when replacing
             for old_alert in existing_alerts:
                 if old_alert.is_active:
@@ -586,6 +599,8 @@ class WeatherService:
             logger.warning(f"Weather alert created: {alert.title}")
 
         await db.commit()
+        for title, message in notifications:
+            await ntfy_client.publish(f"Isaac · {title}", message)
         return alerts
 
     def get_weather_summary(self, reading: WeatherReading) -> Dict[str, Any]:
