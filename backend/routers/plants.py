@@ -1080,6 +1080,13 @@ async def delete_plant(
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
 
+    from models.garden import PlantingEvent
+    active_batch = await db.scalar(select(PlantingEvent.id).where(
+        PlantingEvent.plant_id == plant_id, PlantingEvent.is_active, PlantingEvent.batch.is_not(None),
+        PlantingEvent.care_plan.is_not(None),
+    ))
+    if active_batch:
+        raise HTTPException(409, "Finish the batch under Garden → Batches before removing its plant.")
     plant.is_active = False
     plant.updated_at = datetime.utcnow()
     await db.commit()

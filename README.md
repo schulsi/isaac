@@ -70,6 +70,50 @@ Plan, plant, and track everything that grows on your property.
 - **Garden journal** — log observations over time with photos and notes
 - **Import plants** from PFAF and Permapeople databases with one click
 
+#### From indoor starts to harvest
+
+Open **Garden → Batches → New batch** and select a seed. To track an existing
+indoor start, choose **Track batch** in Planner. Review the proposed germination
+and maturity intervals, frost date, target planting date and care times.
+For a maturity range, the first number is the initial estimate. Choose whether
+to count maturity from sowing or transplanting.
+
+Confirm sowing, germination, pricking out, indoor growth, hardening, outdoor
+planting and harvesting as they happen. Each confirmation updates the linked
+plant and creates a journal entry. You can adjust the count, location and
+care intervals at the relevant step. Suggestions repeat until confirmed.
+Morning and evening checks during hardening use the local DWD ICON forecast
+when available. Frost dates and forecasts are guidance, and Isaac never
+moves a batch automatically.
+
+At transplanting, choose a bed and count. Isaac assigns the first free cells,
+one per plant. Only this count continues in the batch. Use separate batches
+for plants going to different beds. Rain skipping becomes available outdoors.
+Record additional harvests with notes. **Finish batch** stops reminders,
+releases the cells and archives the linked plant while preserving the journal
+and history.
+
+#### Planting and care reminders
+
+In **Garden → Planner → Add Planting** or **Garden → Layout → Add Plant**,
+choose a date and turn on **Planting & care reminders**. Set the planting
+time, care time and intervals in days. The first watering and fertilizer
+checks occur one full interval after the planting date. An optional harvest
+check ends recurring care on that date. Edit the planting to extend it.
+Marking the planting complete leaves care active. Removing it or turning
+off reminders stops future messages.
+
+Under **Settings → Notification Categories → Plant Care Tasks**, enable
+ntfy, email or both. Each planting can use all enabled channels or just one.
+The reminders go directly to the shared destinations. A separate calendar
+task is unnecessary. The backend checks every minute in the configured time
+zone and catches up for 15 minutes. Existing plantings keep reminders off.
+
+For outdoor crops you can skip a water check after a set rainfall in mm.
+Isaac uses station readings since the previous scheduled check, or the
+DWD ICON estimate for the current day when no readings are available.
+Missing rainfall data keeps the check active.
+
 **Frost protection:**
 - Isaac watches the weather forecast and tells you which plants to cover tonight
 - Automated frost protection alert emails sent before temperatures drop

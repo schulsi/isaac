@@ -1,0 +1,136 @@
+from datetime import datetime, date
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from config import settings
+from models import Base, Seed, GardenBed, BedPlanting, JournalEntry, Plant, PlantingEvent
+from routers import garden, seed_batches as api
+from services.garden_reminders import send_garden_reminders
+from services.seed_batches import batch_actions
+
+
+class SeedBatchTest(IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        engine = create_async_engine("sqlite+aiosqlite://")
+        self.addAsyncCleanup(engine.dispose)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        self.sessions = async_sessionmaker(engine, expire_on_commit=False)
+        self.now = datetime(2027, 9, 20, tzinfo=ZoneInfo("Europe/Berlin"))
+        self.enterContext(patch.object(api, "local_now", return_value=self.now))
+        self.enterContext(patch.object(api, "forecast_low", return_value=-1))
+        self.enterContext(patch.object(settings, "ntfy_topic", "test"))
+        self.push = self.enterContext(patch("ntfy_client.publish", return_value=True))
+        self.enterContext(patch("services.garden_reminders.forecast_low", return_value=-1))
+        async with self.sessions() as db:
+            db.add_all([Seed(name="Tomato", variety="Roma"), GardenBed(name="South", length_inches=24, width_inches=24)])
+            await db.commit()
+            self.form = dict(seed_id=1, start_date="2027-02-01", count=8, outdoor_date="2027-05-01",
+                             location="Indoor", channel="ntfy", rain_mm=5, maturity_from="outdoor")
+            await api.create_batch(api.BatchCreate(**self.form), db)
+
+    async def read(self):
+        async with self.sessions() as db:
+            return (await api.list_batches(db))["batches"][0]
+
+    async def change(self, when, **overrides):
+        values = {**await self.read(), "action": "advance", "when": when, **overrides}
+        async with self.sessions() as db:
+            return await api.change_batch(1, api.BatchChange(**values), db)
+
+    async def harden(self):
+        await self.change("2027-02-03")
+        await self.change("2027-02-10", count=6)
+        await self.change("2027-03-01", location="Pots")
+        await self.change("2027-03-05")
+        self.assertEqual((await self.read())["target"], date(2027, 5, 6))
+        await self.change("2027-05-10")
+
+    async def test_harden_transplant_harvest_finish(self):
+        await self.harden()
+        batch = await self.read()
+        self.assertEqual(batch["target"], date(2027, 5, 20))
+        self.assertIn("Frost", batch["advice"])
+        self.assertIsNone(batch["rain_mm"])
+        with self.assertRaises(HTTPException):
+            await self.change("2027-05-20", count=5, bed_id=1)
+        self.assertEqual((await self.read())["stage"], "hardening")
+        await self.change("2027-05-20", count=3, bed_id=1, rain_mm=5, water_days=2)
+        b = await self.read()
+        self.assertEqual((b["sown_count"], b["germinated_count"], b["planted_count"]), (8, 6, 3))
+        self.assertEqual(b["location"], "South")
+        self.assertEqual(b["rain_mm"], 5)
+        async with self.sessions() as db:
+            plants = (await db.scalars(select(Plant))).all()
+            self.assertEqual(len(plants), 1)
+            self.assertEqual(plants[0].date_transplanted.date(), date(2027, 5, 20))
+            beds = (await db.scalars(select(BedPlanting))).all()
+            self.assertEqual(len(beds), 3)
+            self.assertTrue(all(bed.plant_id == b["plant_id"] and not bed.care_plan for bed in beds))
+        await self.change("2027-08-03", note="First fruit")
+        await self.change("2027-08-10", action="pick", note="2 kg")
+        picked = await self.read()
+        self.assertEqual(picked["target"], date(2027, 8, 13))
+        self.assertEqual(picked["care_since"], "2027-05-20")
+        due = datetime(2027, 8, 12, 8, tzinfo=self.now.tzinfo)
+        actions = list(batch_actions(picked, picked, due, "05/15"))
+        self.assertIn("water", [action for action, _ in actions])
+        await self.change("2027-09-10", action="finish")
+        self.assertEqual((await self.read())["stage"], "finished")
+        async with self.sessions() as db:
+            self.assertEqual(len((await db.scalars(select(JournalEntry))).all()), 9)
+            self.assertIsNone(await db.scalar(select(BedPlanting).where(BedPlanting.is_active)))
+            self.assertIsNone((await db.get(PlantingEvent, 1)).care_plan)
+
+    async def test_hardening_and_cold_alerts_do_not_advance(self):
+        await self.harden()
+        async with self.sessions() as db:
+            for hour in (8, 18, 18):
+                await send_garden_reminders(db, datetime(2027, 5, 11, hour, tzinfo=self.now.tzinfo))
+        messages = [call.args[1] for call in self.push.await_args_list]
+        self.assertEqual(sum("Bring seedlings" in m for m in messages), 1)
+        self.assertTrue(any("Frost risk" in m for m in messages))
+        self.assertEqual((await self.read())["stage"], "hardening")
+        await self.change("2027-05-21", count=4, bed_id=1)
+        async with self.sessions() as db:
+            await send_garden_reminders(db, datetime(2027, 5, 22, 18, tzinfo=self.now.tzinfo))
+        self.assertIn("Protect outdoor plants", self.push.await_args.args[1])
+
+    async def test_bad_counts_dates_and_stale_changes(self):
+        with self.assertRaises(HTTPException):
+            await self.change("2027-09-30")
+        await self.change("2027-02-04")
+        for override in ({"count": 9}, {"revision": 1}, {"when": "2027-02-03"}):
+            with self.assertRaises(HTTPException):
+                await self.change(**{"when": "2027-02-07", **override})
+        batch = await self.read()
+        self.assertEqual(batch["stage"], "sown")
+        self.assertEqual(batch["target"], date(2027, 2, 11))
+        self.assertEqual(len(batch["history"]), 1)
+
+    async def test_convert_existing_without_duplicate(self):
+        async with self.sessions() as db:
+            event = await garden.create_planting_event(garden.PlantingEventCreate(
+                seed_id=1, activity_type="start_indoors", start_date="2027-02-01"), db)
+            data = api.BatchCreate(**self.form, event_id=event["id"])
+            await api.create_batch(data, db)
+            self.assertEqual(len((await db.scalars(select(PlantingEvent))).all()), 2)
+            with self.assertRaises(HTTPException):
+                await garden.complete_planting_event(event["id"], db)
+
+    async def test_early_sowing_reschedules_and_indoor_rain_is_ignored(self):
+        await self.change("2027-01-20", rain_mm=5)
+        batch = await self.read()
+        self.assertEqual(batch["start_date"], date(2027, 1, 20))
+        self.assertIsNone(batch["rain_mm"])
+        async with self.sessions() as db:
+            with patch("services.garden_reminders.rainfall_mm") as rain:
+                await send_garden_reminders(db, datetime(2027, 1, 21, 8, tzinfo=self.now.tzinfo))
+                rain.assert_not_awaited()
+        self.push.assert_awaited_once()
+        self.assertIn("Check soil", self.push.await_args.args[1])

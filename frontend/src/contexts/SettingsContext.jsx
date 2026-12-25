@@ -27,6 +27,7 @@ function getInitialTheme() {
 
 export function SettingsProvider({ children }) {
   const { isAuthenticated } = useAuth()
+  const [ntfyConfigured, setNtfyConfigured] = useState(false)
   const [settings, setSettings] = useState({})
   const [loading, setLoading] = useState(true)
   const [theme, setTheme] = useState(getInitialTheme)
@@ -75,7 +76,10 @@ export function SettingsProvider({ children }) {
     // Only fetch settings when authenticated
     if (isAuthenticated) {
       fetchSettings()
+      window.addEventListener('settings-changed', fetchSettings)
+      return () => window.removeEventListener('settings-changed', fetchSettings)
     } else {
+      setNtfyConfigured(false)
       setSettings({})
       setLoading(false)
     }
@@ -84,6 +88,7 @@ export function SettingsProvider({ children }) {
   const fetchSettings = async () => {
     try {
       const response = await getSettings()
+      setNtfyConfigured(!!response.data.ntfy_configured)
       setSettings(response.data.settings)
     } catch (error) {
       console.error('Failed to fetch settings:', error)
@@ -277,6 +282,7 @@ export function SettingsProvider({ children }) {
   return (
     <SettingsContext.Provider value={{
       settings,
+      ntfyConfigured,
       loading,
       refreshSettings,
       getSetting,

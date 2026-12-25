@@ -54,6 +54,18 @@ def smoke_test():
             assert client.get("/weather/current/").json()["source"] == "dwd-icon"
         with patch("services.weather.DWDForecastService.get_warnings", return_value=None):
             assert client.get("/weather/warnings/").status_code == 503
+        seed = client.post("/seeds/", json={"name": "Sweet pepper"}).json()
+        plan = {"seed_id": seed["id"], "count": 5, "start_date": "2021-02-01",
+                "outdoor_date": "2021-05-20", "location": "Kitchen", "channel": "off"}
+        batch = client.post("/garden/batches/", json=plan)
+        assert batch.is_success, batch.text
+        current = client.get("/garden/batches/").json()["batches"][0]
+        changed = client.patch(f"/garden/batches/{current['id']}/",
+                               json={**current, "action": "advance", "when": "2021-02-01"})
+        assert changed.is_success, changed.text
+        assert client.get("/garden/batches/").json()["batches"][0]["stage"] == "sown"
+        assert client.get("/garden/events/?year=2021").json()[0]["batch_stage"] == "sown"
+        assert client.get("/garden/journal/").json()[0]["seed_id"] == seed["id"]
         item = client.post("/lists/", json={"name": "Garden"}).json()
         params = {"list_id": item["id"]}
         task = client.post("/tasks/", json={"title": "Water herbs", **params})

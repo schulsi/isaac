@@ -942,3 +942,8 @@ export const createTaskFromChat = (data) => api.post('/chat/create-task/', data)
 export default api
 
 export const getDwdWarnings = () => api.get('/weather/warnings/', { timeout: 25000 })
+
+// Indoor starts and confirmed planting stages
+export const getSeedBatches = () => api.get('/garden/batches/')
+export const createSeedBatch = data => api.post('/garden/batches/', data)
+export const changeSeedBatch = (id, data) => api.patch(`/garden/batches/${id}/`, data)

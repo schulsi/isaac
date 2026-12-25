@@ -563,7 +563,7 @@ async def get_all_settings(
                 "updated_at": setting.updated_at.isoformat() if setting.updated_at else None
             }
 
-    return {"settings": settings}
+    return {"settings": settings, "ntfy_configured": bool(defaults.ntfy_topic.strip())}
 
 
 # ============================================

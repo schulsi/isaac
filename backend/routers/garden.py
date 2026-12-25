@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, File, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_, desc
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import datetime, date, timedelta
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 import re
 import os
 import uuid
@@ -25,12 +25,14 @@ from models.seeds import Seed
 from models.settings import AppSetting
 from models.users import User
 from routers.auth import require_auth
+from routers.seed_batches import router as batch_router
 from services.planting_calculator import calculate_planting_schedule, MONTH_NAMES
 from loguru import logger
 from config import settings as app_config
 
 
 router = APIRouter(prefix="/garden", tags=["Garden"])
+router.include_router(batch_router)
 
 # Directories
 GARDEN_PHOTO_DIR = "data/garden_photos"
@@ -58,14 +60,37 @@ class FrostDatesUpdate(BaseModel):
     last_frost_date: str = Field(..., pattern=r"^\d{2}/\d{2}$")
     first_frost_date: str = Field(..., pattern=r"^\d{2}/\d{2}$")
 
-class PlantingEventCreate(BaseModel):
+class CarePlan(BaseModel):
+    planting_time: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    remind_planting: bool = True
+    care_time: str = Field(default="08:00", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    water_days: Optional[int] = Field(None, ge=1, le=365)
+    rain_mm: Optional[float] = Field(None, gt=0, le=500)
+    fertilize_days: Optional[int] = Field(None, ge=1, le=365)
+    harvest_days: Optional[int] = Field(None, ge=1, le=3650)
+    channel: Literal["default", "email", "ntfy"] = "default"
+
+    @model_validator(mode="after")
+    def validate_actions(self):
+        if self.rain_mm and not self.water_days:
+            raise ValueError("Rain skipping requires a watering interval")
+        if not any((self.remind_planting, self.water_days, self.fertilize_days, self.harvest_days)):
+            raise ValueError("Select at least one reminder")
+        return self
+
+
+class WithCarePlan(BaseModel):
+    care_plan: Optional[CarePlan] = None
+
+
+class PlantingEventCreate(WithCarePlan):
     seed_id: int
-    activity_type: str = Field(..., pattern=r"^(start_indoors|direct_sow|transplant|harvest|other)$")
+    activity_type: str = Field(..., pattern=r"^(cold_stratify|start_indoors|direct_sow|transplant|harvest|other)$")
     start_date: str  # YYYY-MM-DD
     end_date: Optional[str] = None
     notes: Optional[str] = None
 
-class PlantingEventUpdate(BaseModel):
+class PlantingEventUpdate(WithCarePlan):
     start_date: Optional[str] = None
     end_date: Optional[str] = None
     activity_type: Optional[str] = None
@@ -73,9 +98,9 @@ class PlantingEventUpdate(BaseModel):
 
 # --- Succession Planting Schemas ---
 
-class SuccessionCreate(BaseModel):
+class SuccessionCreate(WithCarePlan):
     seed_id: int
-    activity_type: str = Field(..., pattern=r"^(start_indoors|direct_sow|transplant|harvest|other)$")
+    activity_type: str = Field(..., pattern=r"^(cold_stratify|start_indoors|direct_sow|transplant|harvest|other)$")
     first_date: str  # YYYY-MM-DD
     interval_weeks: int = Field(..., ge=1, le=12)
     num_plantings: int = Field(..., ge=1, le=12)
@@ -129,7 +154,7 @@ class GardenBedUpdate(BaseModel):
     farm_area_id: Optional[int] = None
     notes: Optional[str] = None
 
-class BedPlantingCreate(BaseModel):
+class BedPlantingCreate(WithCarePlan):
     seed_id: Optional[int] = None
     plant_id: Optional[int] = None
     grid_row: int = Field(default=0, ge=0)
@@ -138,7 +163,7 @@ class BedPlantingCreate(BaseModel):
     expected_harvest_date: Optional[str] = None  # YYYY-MM-DD
     notes: Optional[str] = None
 
-class BedPlantingUpdate(BaseModel):
+class BedPlantingUpdate(WithCarePlan):
     grid_row: Optional[int] = Field(None, ge=0)
     grid_col: Optional[int] = Field(None, ge=0)
     planted_date: Optional[str] = None
@@ -291,6 +316,8 @@ async def list_planting_events(
             "is_completed": e.is_completed,
             "completed_at": e.completed_at.isoformat() if e.completed_at else None,
             "notes": e.notes,
+            "care_plan": e.care_plan,
+            "batch_stage": e.batch.get("stage") if e.batch else None,
         }
         for e in events
     ]
@@ -319,6 +346,7 @@ async def create_planting_event(
         seed_id=data.seed_id,
         activity_type=data.activity_type,
         start_date=start,
+        care_plan=data.care_plan.model_dump() if data.care_plan else None,
         end_date=end,
         notes=data.notes,
     )
@@ -334,6 +362,7 @@ async def create_planting_event(
         "start_date": event.start_date.isoformat(),
         "end_date": event.end_date.isoformat() if event.end_date else None,
         "notes": event.notes,
+        "care_plan": event.care_plan,
     }
 
 
@@ -351,7 +380,11 @@ async def update_planting_event(
     event = result.scalar_one_or_none()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
+    if event.batch:
+        raise HTTPException(409, "Manage this planting under Garden → Batches.")
 
+    if "care_plan" in data.model_fields_set:
+        event.care_plan = data.care_plan.model_dump() if data.care_plan else None
     if data.start_date:
         try:
             event.start_date = date.fromisoformat(data.start_date)
@@ -383,6 +416,8 @@ async def delete_planting_event(
     event = result.scalar_one_or_none()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
+    if event.batch:
+        raise HTTPException(409, "Manage this planting under Garden → Batches.")
 
     event.is_active = False
     await db.commit()
@@ -403,6 +438,8 @@ async def complete_planting_event(
     event = result.scalar_one_or_none()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
+    if event.batch:
+        raise HTTPException(409, "Manage this planting under Garden → Batches.")
 
     event.is_completed = True
     event.completed_at = datetime.utcnow()
@@ -443,6 +480,7 @@ async def create_succession_planting(
                 seed_id=data.seed_id,
                 activity_type=data.activity_type,
                 start_date=event_date,
+                care_plan=data.care_plan.model_dump() if data.care_plan else None,
                 succession_group_id=group_id,
                 succession_number=n + 1,
                 succession_interval_weeks=data.interval_weeks,
@@ -471,6 +509,7 @@ async def create_succession_planting(
                     "succession_number": e.succession_number,
                     "succession_group_id": e.succession_group_id,
                     "notes": e.notes,
+                    "care_plan": e.care_plan,
                 }
                 for e in created_events
             ],
@@ -498,6 +537,8 @@ async def delete_succession_group(
     if not events:
         raise HTTPException(status_code=404, detail="Succession group not found")
 
+    if any(event.batch for event in events):
+        raise HTTPException(409, "This group contains a tracked batch. Remove individual events instead.")
     count = 0
     for event in events:
         event.is_active = False
@@ -851,6 +892,8 @@ def _serialize_bed(bed: GardenBed) -> dict:
                 "planted_date": p.planted_date.isoformat() if p.planted_date else None,
                 "expected_harvest_date": p.expected_harvest_date.isoformat() if p.expected_harvest_date else None,
                 "notes": p.notes,
+                "care_plan": p.care_plan,
+                "batch_id": p.batch_id,
                 "created_at": p.created_at.isoformat() if p.created_at else None,
             }
             for p in (bed.plantings or [])
@@ -945,6 +988,13 @@ async def update_garden_bed(
     if data.notes is not None:
         bed.notes = data.notes
 
+    for placement in bed.plantings:
+        if not placement.batch_id or not placement.is_active:
+            continue
+        spacing = bed.plant_spacing_inches or 12
+        if (placement.grid_row >= max(1, bed.length_inches // spacing)
+                or placement.grid_col >= max(1, bed.width_inches // spacing)):
+            raise HTTPException(409, "The new layout would remove an occupied batch cell.")
     bed.updated_at = datetime.utcnow()
     await db.commit()
 
@@ -965,6 +1015,8 @@ async def delete_garden_bed(
     if not bed:
         raise HTTPException(status_code=404, detail="Garden bed not found")
 
+    if any(p.batch_id and p.is_active for p in bed.plantings):
+        raise HTTPException(409, "Finish active batches before deleting their bed.")
     bed.is_active = False
     await db.commit()
 
@@ -987,6 +1039,9 @@ async def add_bed_planting(
     if not bed:
         raise HTTPException(status_code=404, detail="Garden bed not found")
 
+    if any(p.is_active and p.batch_id and (p.grid_row, p.grid_col) == (data.grid_row, data.grid_col)
+           for p in bed.plantings):
+        raise HTTPException(409, "This cell is occupied by a batch.")
     # Must have either seed_id or plant_id
     if data.seed_id is None and data.plant_id is None:
         raise HTTPException(status_code=400, detail="Either seed_id or plant_id is required")
@@ -1017,8 +1072,14 @@ async def add_bed_planting(
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid expected_harvest_date format. Use YYYY-MM-DD.")
 
+    if data.care_plan:
+        if not planted_date:
+            raise HTTPException(status_code=422, detail="A planting date is required for reminders")
+        if data.care_plan.harvest_days:
+            expected_harvest_date = planted_date + timedelta(days=data.care_plan.harvest_days)
     try:
         planting = BedPlanting(
+            care_plan=data.care_plan.model_dump() if data.care_plan else None,
             bed_id=bed_id,
             seed_id=data.seed_id,
             plant_id=data.plant_id,
@@ -1044,6 +1105,7 @@ async def add_bed_planting(
             "planted_date": planting.planted_date.isoformat() if planting.planted_date else None,
             "expected_harvest_date": planting.expected_harvest_date.isoformat() if planting.expected_harvest_date else None,
             "notes": planting.notes,
+            "care_plan": planting.care_plan,
             "created_at": planting.created_at.isoformat() if planting.created_at else None,
         }
     except Exception as e:
@@ -1069,6 +1131,8 @@ async def remove_bed_planting(
     planting = result.scalar_one_or_none()
     if not planting:
         raise HTTPException(status_code=404, detail="Bed planting not found")
+    if planting.batch_id:
+        raise HTTPException(409, "Manage this planting under Garden → Batches.")
 
     planting.is_active = False
     await db.commit()
@@ -1095,11 +1159,19 @@ async def update_bed_planting(
     planting = result.scalar_one_or_none()
     if not planting:
         raise HTTPException(status_code=404, detail="Bed planting not found")
+    if planting.batch_id:
+        raise HTTPException(409, "Manage this planting under Garden → Batches.")
 
     if data.grid_row is not None:
         planting.grid_row = data.grid_row
     if data.grid_col is not None:
         planting.grid_col = data.grid_col
+    occupied = await db.scalar(select(BedPlanting.id).where(
+        BedPlanting.bed_id == bed_id, BedPlanting.batch_id.is_not(None), BedPlanting.is_active,
+        BedPlanting.grid_row == planting.grid_row, BedPlanting.grid_col == planting.grid_col,
+    ))
+    if occupied:
+        raise HTTPException(409, "This cell is occupied by a batch.")
     if data.planted_date is not None:
         try:
             planting.planted_date = date.fromisoformat(data.planted_date) if data.planted_date else None
@@ -1110,6 +1182,15 @@ async def update_bed_planting(
             planting.expected_harvest_date = date.fromisoformat(data.expected_harvest_date) if data.expected_harvest_date else None
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid expected_harvest_date format. Use YYYY-MM-DD.")
+    if "care_plan" in data.model_fields_set:
+        if planting.care_plan and planting.care_plan.get("harvest_days"):
+            planting.expected_harvest_date = None
+        planting.care_plan = data.care_plan.model_dump() if data.care_plan else None
+    if planting.care_plan:
+        if not planting.planted_date:
+            raise HTTPException(status_code=422, detail="A planting date is required for reminders")
+        if planting.care_plan.get("harvest_days"):
+            planting.expected_harvest_date = planting.planted_date + timedelta(days=planting.care_plan["harvest_days"])
     if data.notes is not None:
         planting.notes = data.notes
 

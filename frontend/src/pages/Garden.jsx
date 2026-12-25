@@ -4,11 +4,13 @@ import {
   ChevronRight, AlertTriangle, BookOpen, Grid3X3, BarChart3, Trash2, Upload, Camera, Search,
   Link2, Repeat, Eye, ChevronDown, Move, Maximize2
 } from 'lucide-react'
+import SeedBatches from '../components/SeedBatches'
+import GardenCare, { CareSummary } from '../components/GardenCare'
 import Plants from './Plants'
 import Seeds from './Seeds'
 import {
   getGardenOverview, getPlantingSchedule, getFrostDates, updateFrostDates,
-  getPlantingEvents, createPlantingEvent, deletePlantingEvent, completePlantingEvent,
+  getPlantingEvents, createPlantingEvent, updatePlantingEvent, deletePlantingEvent, completePlantingEvent,
   createSuccessionPlanting, deleteSuccessionGroup, getSeeds,
   getJournalEntries, createJournalEntry, updateJournalEntry, deleteJournalEntry,
   uploadJournalPhoto, getJournalPhotoUrl,
@@ -22,6 +24,12 @@ import { useSettings } from '../contexts/SettingsContext'
 // The planting API stores recurring frost dates as MM/DD.
 const displayFrost = date => date?.split('/').reverse().join('.') || ''
 const apiFrost = date => date.trim().replace(/\.$/, '').split('.').reverse().join('/')
+
+function saveError(err) {
+  const detail = err.response?.data?.detail
+  if (Array.isArray(detail)) return detail.map(item => item.msg).join(' ')
+  return detail || 'Could not save planting. Please try again.'
+}
 
 const ACTIVITY_COLORS = {
   cold_stratify: { bg: 'bg-purple-900/40', border: 'border-purple-500', text: 'text-purple-300', label: 'Cold Stratify', bar: 'bg-purple-500' },
@@ -269,7 +277,12 @@ function OverviewTab({ onSwitchTab }) {
 // ============================================
 // Planner Tab (Calendar + Timeline + Succession)
 // ============================================
-function PlannerTab() {
+function PlannerTab({ track }) {
+  const { getTodayISO } = useSettings()
+  const today = getTodayISO()
+  const [year, setYear] = useState(Number(today.slice(0, 4)))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   const [schedule, setSchedule] = useState(null)
   const [events, setEvents] = useState([])
   const [frostDates, setFrostDates] = useState(null)
@@ -283,14 +296,14 @@ function PlannerTab() {
   const [successionForm, setSuccessionForm] = useState({ interval_weeks: 2, num_plantings: 4 })
   const [viewMode, setViewMode] = useState('calendar') // 'calendar' or 'timeline'
 
-  const currentMonth = new Date().getMonth() + 1
+  const currentMonth = year === Number(today.slice(0, 4)) ? Number(today.slice(5, 7)) : 0
 
-  useEffect(() => { loadData() }, [])
+  useEffect(() => { loadData() }, [year])
 
   const loadData = async () => {
     try {
       const [scheduleRes, frostRes, eventsRes] = await Promise.all([
-        getPlantingSchedule(), getFrostDates(), getPlantingEvents(),
+        getPlantingSchedule(year), getFrostDates(), getPlantingEvents(year),
       ])
       setSchedule(scheduleRes.data)
       setFrostDates(frostRes.data)
@@ -312,13 +325,19 @@ function PlannerTab() {
   }
 
   const handleAddEvent = async () => {
-    if (!eventForm.seed_id || !eventForm.start_date) return
+    if (saving || !eventForm.seed_id || !eventForm.start_date) return
+    setSaving(true)
+    setError('')
     try {
-      if (successionMode) {
+      if (eventForm.id) {
+        const { activity_type, start_date, notes, care_plan } = eventForm
+        await updatePlantingEvent(eventForm.id, { activity_type, start_date, notes, care_plan })
+      } else if (successionMode) {
         await createSuccessionPlanting({
           seed_id: parseInt(eventForm.seed_id),
           activity_type: eventForm.activity_type,
           first_date: eventForm.start_date,
+          care_plan: eventForm.care_plan,
           interval_weeks: successionForm.interval_weeks,
           num_plantings: successionForm.num_plantings,
           notes: eventForm.notes || null,
@@ -329,8 +348,13 @@ function PlannerTab() {
       setShowAddEvent(null)
       setEventForm({ seed_id: '', activity_type: 'direct_sow', start_date: '', notes: '' })
       setSuccessionMode(false)
-      loadData()
-    } catch (err) { console.error('Failed to create event:', err) }
+      const savedYear = Number(eventForm.start_date.slice(0, 4))
+      if (savedYear === year) loadData()
+      else setYear(savedYear)
+      setViewMode('calendar')
+    } catch (err) {
+      setError(saveError(err))
+    } finally { setSaving(false) }
   }
 
   const handleDeleteEvent = async (evt) => {
@@ -345,7 +369,7 @@ function PlannerTab() {
         await deletePlantingEvent(evt.id)
       }
       loadData()
-    } catch (err) { console.error('Failed to delete event:', err) }
+    } catch (err) { window.alert(saveError(err)) }
   }
 
   const handleCompleteEvent = async (id) => {
@@ -355,7 +379,14 @@ function PlannerTab() {
     } catch (err) { console.error('Failed to complete event:', err) }
   }
 
-  const openAddEvent = async (month) => {
+  const openAddEvent = async (month, existing = null) => {
+    const prefix = `${year}-${String(month).padStart(2, '0')}`
+    setEventForm(existing ? { ...existing, notes: existing.notes || '' } : {
+      seed_id: '', activity_type: 'direct_sow', notes: '',
+      start_date: today.startsWith(prefix) ? today : prefix + '-01',
+    })
+    setError('')
+    setSuccessionMode(false)
     setShowAddEvent(month)
     if (seedList.length === 0) {
       try {
@@ -363,9 +394,6 @@ function PlannerTab() {
         setSeedList(res.data)
       } catch (err) { console.error('Failed to load seeds:', err) }
     }
-    const year = new Date().getFullYear()
-    const monthStr = String(month).padStart(2, '0')
-    setEventForm({ ...eventForm, start_date: `${year}-${monthStr}-01` })
   }
 
   if (loading) {
@@ -450,13 +478,23 @@ function PlannerTab() {
         </div>
       </div>
 
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <button aria-label="Previous year" onClick={() => setYear(year - 1)}>‹</button>
+          <span>{year}</span>
+          <button aria-label="Next year" onClick={() => setYear(year + 1)}>›</button>
+        </div>
+        <button onClick={() => openAddEvent(currentMonth || 1)} className="px-3 py-2 bg-green-600 rounded-lg text-white text-sm">
+          + Add Planting
+        </button>
+      </div>
       {/* Calendar View */}
       {viewMode === 'calendar' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
           {schedule?.months?.map((month) => {
             const isFrostMonth = month.month <= lastFrostMonth || month.month >= firstFrostMonth
             const isCurrent = month.month === currentMonth
-            const monthEvents = events.filter(e => new Date(e.start_date).getMonth() + 1 === month.month)
+            const monthEvents = events.filter(e => Number(e.start_date.slice(5, 7)) === month.month)
             const hasContent = Object.values(month.activities).some(a => a.length > 0) || monthEvents.length > 0
 
             return (
@@ -488,16 +526,21 @@ function PlannerTab() {
                           <div key={evt.id} className={`${colors.bg} border ${colors.border} rounded p-2 flex items-center justify-between ${evt.is_completed ? 'opacity-50' : ''}`}>
                             <div>
                               <div className="text-xs text-primary">
-                                {evt.seed_name} - {colors.label}
+                                {evt.start_date.slice(8)} · {evt.seed_name} - {colors.label}
                                 {evt.succession_number && <span className="text-muted ml-1">(#{evt.succession_number})</span>}
                               </div>
+                              {evt.activity_type === 'start_indoors' && !evt.is_completed && !evt.batch_stage &&
+                                <button onClick={() => track(evt)} className="text-xs text-green-400 underline">Track batch</button>}
+                              {!evt.batch_stage && <CareSummary plan={evt.care_plan} date={evt.start_date} />}
                               {evt.notes && <div className="text-xs text-muted">{evt.notes}</div>}
                             </div>
                             <div className="flex gap-1 flex-shrink-0">
+                              {evt.batch_stage ? <button className="text-green-400 text-xs" onClick={() => track(null)}>Batch #{evt.id} →</button> : <>
+                              <button title="Edit planting and reminders" onClick={() => openAddEvent(month.month, evt)} className="text-muted hover:text-primary"><Pencil className="w-3 h-3" /></button>
                               {!evt.is_completed && (
                                 <button onClick={() => handleCompleteEvent(evt.id)} className="text-green-400 hover:text-green-300"><Check className="w-3 h-3" /></button>
                               )}
-                              <button onClick={() => handleDeleteEvent(evt)} className="text-red-400 hover:text-red-300"><X className="w-3 h-3" /></button>
+                              <button onClick={() => handleDeleteEvent(evt)} className="text-red-400 hover:text-red-300"><X className="w-3 h-3" /></button></>}
                             </div>
                           </div>
                         )
@@ -580,19 +623,21 @@ function PlannerTab() {
       {/* Add Event Modal */}
       {showAddEvent && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => { setShowAddEvent(null); setSuccessionMode(false) }}>
-          <div className="bg-surface rounded-lg p-4 sm:p-6 w-full max-w-[95vw] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold text-white mb-4">Add Planting Event</h3>
+          <form onSubmit={e => { e.preventDefault(); handleAddEvent() }} className="max-h-[90dvh] overflow-y-auto bg-surface rounded-lg p-4 sm:p-6 w-full max-w-[95vw] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-semibold text-white mb-4">{eventForm.id ? 'Edit Planting' : 'Add Planting Event'}</h3>
             <div className="space-y-3">
               <div>
                 <label className="block text-sm text-secondary mb-1">Seed</label>
-                <select value={eventForm.seed_id} onChange={(e) => setEventForm({ ...eventForm, seed_id: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
+                <select disabled={!!eventForm.id} value={eventForm.seed_id} onChange={(e) => setEventForm({ ...eventForm, seed_id: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
                   <option value="">Select a seed...</option>
                   {seedList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
               <div>
                 <label className="block text-sm text-secondary mb-1">Activity</label>
-                <select value={eventForm.activity_type} onChange={(e) => setEventForm({ ...eventForm, activity_type: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
+                <select value={eventForm.activity_type} onChange={e => setEventForm({ ...eventForm, activity_type: e.target.value,
+                  care_plan: e.target.value === 'start_indoors' && eventForm.care_plan
+                    ? { ...eventForm.care_plan, rain_mm: null } : eventForm.care_plan })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
                   {Object.entries(ACTIVITY_COLORS).map(([key, val]) => <option key={key} value={key}>{val.label}</option>)}
                 </select>
               </div>
@@ -601,13 +646,16 @@ function PlannerTab() {
                 <input type="date" value={eventForm.start_date} onChange={(e) => setEventForm({ ...eventForm, start_date: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
               </div>
 
-              {/* Succession Planting Toggle */}
-              <div className="flex items-center gap-2 pt-1">
+              <GardenCare date={eventForm.start_date} plan={eventForm.care_plan}
+                indoor={eventForm.activity_type === 'start_indoors'}
+                seed={seedList.find(s => s.id === Number(eventForm.seed_id))}
+                onChange={care_plan => setEventForm({ ...eventForm, care_plan })} />
+              {!eventForm.id && <div className="flex items-center gap-2 pt-1">
                 <input type="checkbox" id="succession-toggle" checked={successionMode} onChange={(e) => setSuccessionMode(e.target.checked)} className="rounded border bg-surface text-green-500" />
                 <label htmlFor="succession-toggle" className="text-sm text-secondary flex items-center gap-1">
                   <Repeat className="w-3 h-3" /> Succession Planting
                 </label>
-              </div>
+              </div>}
 
               {successionMode && (
                 <div className="bg-surface-soft/30 rounded-lg p-3 space-y-3">
@@ -639,13 +687,14 @@ function PlannerTab() {
                 <textarea value={eventForm.notes} onChange={(e) => setEventForm({ ...eventForm, notes: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" rows={2} placeholder="Optional notes..." />
               </div>
             </div>
+            {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={handleAddEvent} disabled={!eventForm.seed_id || !eventForm.start_date} className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white py-2 rounded font-medium">
-                {successionMode ? `Create ${successionForm.num_plantings} Events` : 'Add Event'}
+              <button type="submit" disabled={saving || (!eventForm.seed_id || !eventForm.start_date)} className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white py-2 rounded font-medium">
+                {eventForm.id ? 'Save Changes' : successionMode ? `Create ${successionForm.num_plantings} Events` : 'Add Event'}
               </button>
-              <button onClick={() => { setShowAddEvent(null); setSuccessionMode(false) }} className="px-4 bg-surface-hover hover:bg-surface-soft text-white py-2 rounded">Cancel</button>
+              <button type="button" onClick={() => { setShowAddEvent(null); setSuccessionMode(false) }} className="px-4 bg-surface-hover hover:bg-surface-soft text-white py-2 rounded">Cancel</button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>
@@ -1019,7 +1068,18 @@ function CompanionTab() {
 // ============================================
 // Layout Tab (Garden Bed Designer)
 // ============================================
-function LayoutTab() {
+function LayoutTab({ showBatches }) {
+  const { getTodayISO } = useSettings()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const openPlanting = (row = 0, col = 0, existing = null) => {
+    setError('')
+    setPlantingForm({
+      seed_id: '', plant_id: '', grid_row: row, grid_col: col, ...existing,
+      planted_date: existing?.planted_date || getTodayISO(),
+    })
+    setShowAddPlanting(true)
+  }
   const [beds, setBeds] = useState([])
   const [loading, setLoading] = useState(true)
   const [showAddBed, setShowAddBed] = useState(false)
@@ -1064,22 +1124,27 @@ function LayoutTab() {
       await deleteGardenBed(id)
       if (selectedBed?.id === id) setSelectedBed(null)
       loadData()
-    } catch (err) { console.error('Failed to delete bed:', err) }
+    } catch (err) { window.alert(saveError(err)) }
   }
 
   const handleAddPlanting = async () => {
-    if (!selectedBed || (!plantingForm.seed_id && !plantingForm.plant_id)) return
+    if (saving || !selectedBed || (!plantingForm.seed_id && !plantingForm.plant_id)) return
+    setSaving(true)
+    setError('')
     try {
-      await addBedPlanting(selectedBed.id, {
-        seed_id: plantingForm.seed_id ? parseInt(plantingForm.seed_id) : null,
-        plant_id: plantingForm.plant_id ? parseInt(plantingForm.plant_id) : null,
-        grid_row: plantingForm.grid_row,
-        grid_col: plantingForm.grid_col,
-      })
+      const { id, grid_row, grid_col, planted_date, care_plan, seed_id, plant_id } = plantingForm
+      const data = { grid_row, grid_col, planted_date, care_plan }
+      if (id) {
+        await moveBedPlanting(selectedBed.id, id, data)
+      } else {
+        await addBedPlanting(selectedBed.id, { ...data, seed_id: Number(seed_id) || null, plant_id: Number(plant_id) || null })
+      }
       setShowAddPlanting(false)
       setPlantingForm({ seed_id: '', plant_id: '', grid_row: 0, grid_col: 0 })
       loadData()
-    } catch (err) { console.error('Failed to add planting:', err) }
+    } catch (err) {
+      setError(saveError(err))
+    } finally { setSaving(false) }
   }
 
   const handleRemovePlanting = async (plantingId) => {
@@ -1169,7 +1234,7 @@ function LayoutTab() {
                     <h4 className="text-lg font-medium text-white">{currentBed.name}</h4>
                     <p className="text-sm text-muted">{Math.round(currentBed.width_inches * 2.54)} × {Math.round(currentBed.length_inches * 2.54)} cm - {gridCols} cols x {gridRows} rows ({Math.round((currentBed.plant_spacing_inches || 12) * 2.54)} cm spacing)</p>
                   </div>
-                  <button onClick={() => setShowAddPlanting(true)} className="px-3 py-1.5 bg-green-600/80 hover:bg-green-600 rounded text-sm text-white flex items-center gap-1">
+                  <button onClick={() => openPlanting()} className="px-3 py-1.5 bg-green-600/80 hover:bg-green-600 rounded text-sm text-white flex items-center gap-1">
                     <Plus className="w-3 h-3" /> Add Plant
                   </button>
                 </div>
@@ -1193,11 +1258,11 @@ function LayoutTab() {
                           }`}
                           title={planting ? `${name} (${row},${col})` : `Empty (${row},${col})`}
                           onClick={() => {
-                            if (planting) {
+                            if (planting?.batch_id) showBatches()
+                            else if (planting) {
                               if (confirm(`Remove ${name}?`)) handleRemovePlanting(planting.id)
                             } else {
-                              setPlantingForm({ ...plantingForm, grid_row: row, grid_col: col })
-                              setShowAddPlanting(true)
+                              openPlanting(row, col)
                             }
                           }}
                           onMouseEnter={() => { if (name) checkCompanion(name) }}
@@ -1214,9 +1279,16 @@ function LayoutTab() {
                   <div>
                     <h5 className="text-sm font-medium text-muted mb-2">Planted in this bed</h5>
                     <div className="flex flex-wrap gap-2">
-                      {currentBed.plantings.map(p => (
+                      {currentBed.plantings.filter((p, i, all) => !p.batch_id || i === all.findIndex(x => x.batch_id === p.batch_id)).map(p => p.batch_id ? (
+                        <button key={p.id} onClick={showBatches} className="text-sm text-green-400">
+                          {p.seed_name} · Batch #{p.batch_id} × {currentBed.plantings.filter(x => x.batch_id === p.batch_id).length} →
+                        </button>
+                      ) : (
                         <div key={p.id} className="flex items-center gap-1 bg-surface-soft/50 rounded-full px-3 py-1 text-sm">
-                          <span className="text-primary">{p.seed_name || p.plant_name}</span>
+                          <button className="text-left" title="Edit planting and reminders" onClick={() => openPlanting(0, 0, p)}>
+                            {p.seed_name || p.plant_name} <Pencil className="inline w-3 h-3" />
+                            <CareSummary plan={p.care_plan} date={p.planted_date} />
+                          </button>
                           <span className="text-muted text-xs">({p.grid_row},{p.grid_col})</span>
                           <button onClick={() => handleRemovePlanting(p.id)} className="text-red-400 hover:text-red-300 ml-1">
                             <X className="w-3 h-3" />
@@ -1303,12 +1375,12 @@ function LayoutTab() {
       {/* Add Planting Modal */}
       {showAddPlanting && selectedBed && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowAddPlanting(false)}>
-          <div className="bg-surface rounded-lg p-4 sm:p-6 w-full max-w-[95vw] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold text-white mb-4">Add Plant to {selectedBed.name}</h3>
+          <form onSubmit={e => { e.preventDefault(); handleAddPlanting() }} className="max-h-[90dvh] overflow-y-auto bg-surface rounded-lg p-4 sm:p-6 w-full max-w-[95vw] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-semibold text-white mb-4">{plantingForm.id ? 'Edit Planting' : 'Add Plant'}</h3>
             <div className="space-y-3">
               <div>
                 <label className="block text-sm text-secondary mb-1">Seed</label>
-                <select value={plantingForm.seed_id} onChange={(e) => setPlantingForm({ ...plantingForm, seed_id: e.target.value, plant_id: '' })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
+                <select disabled={!!plantingForm.id} value={plantingForm.seed_id || ''} onChange={(e) => setPlantingForm({ ...plantingForm, seed_id: e.target.value, plant_id: '' })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
                   <option value="">Select a seed...</option>
                   {seedList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
@@ -1316,7 +1388,7 @@ function LayoutTab() {
               <div className="text-center text-xs text-muted">— or —</div>
               <div>
                 <label className="block text-sm text-secondary mb-1">Existing Plant</label>
-                <select value={plantingForm.plant_id} onChange={(e) => setPlantingForm({ ...plantingForm, plant_id: e.target.value, seed_id: '' })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
+                <select disabled={!!plantingForm.id} value={plantingForm.plant_id || ''} onChange={(e) => setPlantingForm({ ...plantingForm, plant_id: e.target.value, seed_id: '' })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
                   <option value="">Select a plant...</option>
                   {plantList.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
@@ -1331,12 +1403,20 @@ function LayoutTab() {
                   <input type="number" min="0" max={gridCols - 1} value={plantingForm.grid_col} onChange={(e) => setPlantingForm({ ...plantingForm, grid_col: parseInt(e.target.value) || 0 })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
                 </div>
               </div>
+              <label className="block text-sm text-secondary">Planting date
+                <input type="date" required={!!plantingForm.care_plan} className="mt-1 w-full bg-surface-soft rounded px-3 py-2"
+                  value={plantingForm.planted_date} onChange={e => setPlantingForm({ ...plantingForm, planted_date: e.target.value })} />
+              </label>
+              <GardenCare date={plantingForm.planted_date} plan={plantingForm.care_plan}
+                seed={seedList.find(s => s.id === Number(plantingForm.seed_id))}
+                onChange={care_plan => setPlantingForm({ ...plantingForm, care_plan })} />
             </div>
+            {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={handleAddPlanting} disabled={!plantingForm.seed_id && !plantingForm.plant_id} className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white py-2 rounded font-medium">Add to Bed</button>
-              <button onClick={() => setShowAddPlanting(false)} className="px-4 bg-surface-hover hover:bg-surface-soft text-white py-2 rounded">Cancel</button>
+              <button type="submit" disabled={saving || (!plantingForm.seed_id && !plantingForm.plant_id)} className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white py-2 rounded font-medium">{plantingForm.id ? 'Save Changes' : 'Add to Bed'}</button>
+              <button type="button" onClick={() => setShowAddPlanting(false)} className="px-4 bg-surface-hover hover:bg-surface-soft text-white py-2 rounded">Cancel</button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>
@@ -1347,11 +1427,13 @@ function LayoutTab() {
 // Main Garden Component
 // ============================================
 function Garden() {
+  const [existing, setExisting] = useState(null)
   const [activeTab, setActiveTab] = useState(() => {
     return localStorage.getItem('garden-tab') || 'overview'
   })
 
   const switchTab = (tab) => {
+    if (tab !== 'batches') setExisting(null)
     setActiveTab(tab)
     localStorage.setItem('garden-tab', tab)
   }
@@ -1361,6 +1443,7 @@ function Garden() {
     { id: 'seeds', label: 'Seeds', icon: Sprout },
     { id: 'plants', label: 'Plants', icon: Leaf },
     { id: 'planner', label: 'Planner', icon: Calendar },
+    { id: 'batches', label: 'Batches', icon: Repeat },
     { id: 'journal', label: 'Journal', icon: BookOpen },
     { id: 'companions', label: 'Companions', icon: Link2 },
     { id: 'layout', label: 'Layout', icon: Grid3X3 },
@@ -1394,10 +1477,11 @@ function Garden() {
       {activeTab === 'overview' && <OverviewTab onSwitchTab={switchTab} />}
       {activeTab === 'seeds' && <Seeds />}
       {activeTab === 'plants' && <Plants />}
-      {activeTab === 'planner' && <PlannerTab />}
+      {activeTab === 'planner' && <PlannerTab track={evt => { setExisting(evt); switchTab('batches') }} />}
+      {activeTab === 'batches' && <SeedBatches existing={existing} clearExisting={() => setExisting(null)} />}
       {activeTab === 'journal' && <JournalTab />}
       {activeTab === 'companions' && <CompanionTab />}
-      {activeTab === 'layout' && <LayoutTab />}
+      {activeTab === 'layout' && <LayoutTab showBatches={() => switchTab('batches')} />}
     </div>
   )
 }

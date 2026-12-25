@@ -358,6 +358,12 @@ class SchedulerService:
         # Schedule calendar sync - check if enabled and set interval
         await self.schedule_calendar_sync()
 
+        from services.garden_reminders import check_garden_reminders
+        self.scheduler.add_job(
+            check_garden_reminders, CronTrigger(second=0),
+            id="garden_reminders", replace_existing=True, coalesce=True,
+        )
+
         # Check reminder alerts - every 5 minutes
         self.scheduler.add_job(
             self.check_reminder_alerts,

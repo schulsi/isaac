@@ -3,7 +3,7 @@ Garden Planning Models
 Planting events, journal entries, garden beds
 """
 
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Date, Text, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 from datetime import datetime
 
@@ -24,6 +24,10 @@ class PlantingEvent(Base):
     # Schedule
     start_date = Column(Date, nullable=False)
     end_date = Column(Date)
+
+    care_plan = Column(JSON(none_as_null=True))
+    batch = Column(JSON(none_as_null=True))
+    batch_revision = Column(Integer, default=0)
 
     # Succession planting
     succession_group_id = Column(String(50))  # Groups related succession plantings
@@ -107,9 +111,11 @@ class BedPlanting(Base):
     bed_id = Column(Integer, ForeignKey("garden_beds.id"), nullable=False)
     seed_id = Column(Integer, ForeignKey("seeds.id"), nullable=True)
     plant_id = Column(Integer, ForeignKey("plants.id"), nullable=True)
+    batch_id = Column(Integer, ForeignKey("planting_events.id"), nullable=True)
     grid_row = Column(Integer, default=0)
     grid_col = Column(Integer, default=0)
     planted_date = Column(Date)
+    care_plan = Column(JSON(none_as_null=True))
     expected_harvest_date = Column(Date)
     notes = Column(Text)
     is_active = Column(Boolean, default=True)
@@ -122,3 +128,15 @@ class BedPlanting(Base):
 
     def __repr__(self):
         return f"<BedPlanting bed={self.bed_id} row={self.grid_row} col={self.grid_col}>"
+
+
+class GardenDelivery(Base):
+    """Last claimed garden reminder per source, action and channel."""
+    __tablename__ = "garden_deliveries"
+
+    source = Column(String(16), primary_key=True)
+    planting_id = Column(Integer, primary_key=True)
+    action = Column(String(16), primary_key=True)
+    channel = Column(String(8), primary_key=True)
+    due = Column(Date, nullable=False)
+    retry_at = Column(DateTime)
