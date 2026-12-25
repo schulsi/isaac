@@ -3,11 +3,17 @@
    Uses semantic design tokens from tokens.css
    ============================================ */
 
+@import 'tailwindcss';
 @import './styles/tokens.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@config '../tailwind.config.js';
+
+@layer base {
+  /* Preserve the default border color used by Tailwind 3. */
+  *, ::before, ::after, ::backdrop, ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+}
 
 /* ============================================
    BASE LAYER - Fundamental element styles
