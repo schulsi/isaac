@@ -1635,7 +1635,7 @@ async def test_ntfy(admin: User = Depends(require_admin)):
 
     if not defaults.ntfy_topic.strip():
         raise HTTPException(status_code=400, detail="Set NTFY_TOPIC in .env and restart the backend first.")
-    if not await ntfy_client.publish("Isaac · Test", "Test notification from Isaac.", manual_test=True):
+    if not await ntfy_client.publish("✅ Isaac · Test", "Notifications are working.\nYou can now receive reminders on this device.", manual_test=True):
         raise HTTPException(status_code=502, detail="ntfy test failed. Check the server, topic and publish credentials.")
     return {"success": True}
 

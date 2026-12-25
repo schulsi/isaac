@@ -324,7 +324,7 @@ async def send_health_alert(db: AsyncSession, checks: List[HealthCheck], overall
 
     prefs = await notifications.preferences(db, "ntfy_system", "email_system", "email_recipients")
     if prefs["ntfy_system"] == "true":
-        await ntfy_client.publish(subject, "\n".join(f"{c.name}: {c.status}" for c in issues))
+        await ntfy_client.publish(f"⚠️ {subject}", "\n".join(f"{c.name}: {c.status}" for c in issues))
     if prefs["email_system"] != "true" or not prefs["email_recipients"]:
         return
 

@@ -1081,7 +1081,7 @@ class SchedulerService:
                     summary = notifications.daily_summary(
                         public_tasks, sum(t.due_date is not None and t.due_date < today for t in public_tasks), weather, alert_dicts
                     )
-                    delivered = await ntfy_client.publish("Isaac · Daily summary", summary)
+                    delivered = await ntfy_client.publish("☀️ Daily summary · Isaac", summary)
                 if recipient:
                     email_service = await self.get_email_service(db)
                     mailed = await email_service.send_daily_digest(
@@ -1291,9 +1291,9 @@ class SchedulerService:
 
                 if push_enabled:
                     await ntfy_client.publish(
-                        "Isaac · Team alerts",
-                        f"Gear: {len(gear_alerts)} · Training: {len(training_alerts)} · "
-                        f"Medical: {len(medical_alerts)}. See Isaac for details.",
+                        "👥 Team alerts · Isaac",
+                        f"Gear: {len(gear_alerts)}\nTraining: {len(training_alerts)}\n"
+                        f"Medical: {len(medical_alerts)}",
                     )
                 if recipient:
                     email_service = await self.get_email_service(db)
@@ -1388,7 +1388,7 @@ class SchedulerService:
                     await db.commit()
 
                     if "ntfy" in enabled:
-                        await ntfy_client.publish("Isaac · Upcoming task", f"{task.title} — {task.due_date:%d.%m.%Y}")
+                        await ntfy_client.publish("📅 Upcoming task · Isaac", f"{task.title}\nDue {task.due_date:%d.%m.%Y}")
                     if not mail_enabled:
                         continue
                     await email_service.send_task_reminder({
@@ -1430,7 +1430,7 @@ class SchedulerService:
 
                 async def animal_reminder(info):
                     if "ntfy" in enabled:
-                        await ntfy_client.publish("Isaac · Animal care", f"{info['title']} — {info['due_date']:%d.%m.%Y}")
+                        await ntfy_client.publish("🐾 Animal care · Isaac", f"{info['title']}\nDue {info['due_date']:%d.%m.%Y}")
                     if recipients and "email" in enabled:
                         await email_service.send_task_reminder(info, to=recipients)
 
@@ -1878,14 +1878,14 @@ class SchedulerService:
                     }
 
                 if push_enabled:
-                    lines = [f"Sunset {sunset_time} · Low {(forecast_low - 32) / 1.8:.1f} °C"]
+                    lines = [f"🌇 Sunset {sunset_time} · Low {(forecast_low - 32) / 1.8:.1f} °C"]
                     if plant_dicts:
                         lines.append("Protect: " + ", ".join(p["name"] for p in plant_dicts))
                     if animal_dicts:
                         lines.append("Blankets: " + ", ".join(a["name"] for a in animal_dicts))
                     if freeze_warning:
                         lines.append(freeze_warning["message"])
-                    await ntfy_client.publish("Isaac · Cold protection", "\n".join(lines))
+                    await ntfy_client.publish("❄️ Cold protection · Isaac", "\n".join(lines))
                 if not recipients:
                     return
                 email_service = await self.get_email_service(db)
@@ -2016,8 +2016,8 @@ class SchedulerService:
 
                             if "ntfy" in enabled:
                                 await ntfy_client.publish(
-                                    "Isaac · Task reminder",
-                                    f"{task.title} — {due_datetime:%d.%m.%Y %H:%M}",
+                                    "⏰ Task reminder · Isaac",
+                                    f"{task.title}\nDue {due_datetime:%d.%m.%Y · %H:%M}",
                                 )
 
                             if "email" in enabled:
@@ -2209,7 +2209,7 @@ class SchedulerService:
                         if not settings.is_dev_instance:
                             recipients = await get_setting_value("email_recipients")
                             if await get_setting_value("ntfy_system") == "true":
-                                await ntfy_client.publish("Isaac · Storage critical", alert.message)
+                                await ntfy_client.publish("🚨 Storage critical · Isaac", alert.message)
                             if recipients and await get_setting_value("email_system") == "true":
                                 email_service = await self.get_email_service(db)
                                 await email_service.send_email(

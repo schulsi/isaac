@@ -54,8 +54,8 @@ def send_email_in_background(coro):
 async def assignment_channels(db, task):
     prefs = await notifications.preferences(db, "ntfy_assignments", "email_assignments")
     if prefs["ntfy_assignments"] == "true" and notifications.shared_task(task):
-        due = f" — {task.due_date:%d.%m.%Y}" if task.due_date else ""
-        asyncio.create_task(ntfy_client.publish("Isaac · Task assigned", task.title + due))
+        due = f"\n📅 {task.due_date:%d.%m.%Y}" if task.due_date else ""
+        asyncio.create_task(ntfy_client.publish("📋 Task assigned · Isaac", task.title + due))
     return task.notify_email and prefs["email_assignments"] == "true"
 
 

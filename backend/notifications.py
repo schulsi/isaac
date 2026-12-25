@@ -52,15 +52,26 @@ def reminder_channels(task, channels):
 
 
 def daily_summary(tasks, overdue_count, weather, alerts):
-    lines = [f"{len(tasks) - overdue_count} today · {overdue_count} overdue"]
+    lines = []
     if weather:
         temperatures = [f"{(float(weather[k]) - 32) / 1.8:.1f} °C"
                         for k in ("low", "high") if weather.get(k) is not None]
-        lines.append(" · ".join(filter(None, [weather.get("conditions"), *temperatures])))
-    lines.extend(a["title"] for a in alerts)
-    for index, task in enumerate(tasks[:10]):
-        when = "Overdue" if index < overdue_count else task.due_time or "Today"
-        lines.append(f"{when} — {task.title}")
-    if len(tasks) > 10:
-        lines.append(f"+ {len(tasks) - 10} more in Isaac")
+        forecast = " · ".join(filter(None, [weather.get("conditions"), *temperatures]))
+        if forecast:
+            lines.append(f"🌡️ {forecast}")
+    lines.extend(f"⚠️ {a['title']}" for a in alerts)
+    if not tasks:
+        lines.append("✓ No tasks due today")
+    # The scheduler supplies overdue tasks first, then today's tasks in time order.
+    visible = tasks[:10]
+    if overdue_count:
+        lines.append(f"🔴 Overdue ({overdue_count})")
+        lines.extend(f"• {task.title}" for task in visible[:overdue_count])
+    if len(tasks) > overdue_count:
+        lines.append(f"📋 Today ({len(tasks) - overdue_count})")
+        for task in visible[overdue_count:]:
+            when = task.due_time if task.due_time and task.due_time != "00:00" else "•"
+            lines.append(f"{when}  {task.title}")
+    if len(tasks) > len(visible):
+        lines.append(f"+ {len(tasks) - len(visible)} more in Isaac")
     return "\n".join(lines)

@@ -54,7 +54,9 @@ class GardenTest(IsolatedAsyncioTestCase):
         self.assertEqual(self.push.await_count, 5)
         self.assertEqual(self.mail.send_email.await_count, 5)
         messages = [call.args[1] for call in self.push.await_args_list]
-        self.assertIn("28.03.2027 08:00", messages[1])
+        self.assertEqual(self.push.await_args_list[1].args[0], "💧 Garden · Isaac")
+        self.assertIn("\n🕒 28.03.2027 · 08:00", messages[1])
+        self.assertIn("(28.03.2027 08:00)", self.mail.send_email.await_args_list[1].args[1])
         self.assertIn("Fertilize", messages[3])
         self.assertIn("harvest", messages[-1])
 

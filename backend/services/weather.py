@@ -609,7 +609,7 @@ class WeatherService:
             if await get_setting(db, "ntfy_weather") == "true":
                 for item in notifications:
                     await ntfy_client.publish(
-                        f"Isaac · {item['title']}",
+                        f"⚠️ {item['title']} · Isaac",
                         f"{item['message']}\n{item['recommended_actions'] or ''}".strip(),
                     )
             recipients = await get_setting(db, "email_recipients")

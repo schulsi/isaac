@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import ntfy_client
+from notifications import daily_summary
 from config import settings
 from models.team import TeamMember, MemberTraining
 from models import Plant, AppSetting, Base, Task, TaskCategory, WeatherReading
@@ -56,7 +57,7 @@ class NotificationChannelsTest(IsolatedAsyncioTestCase):
                      Task(title="Worker", assigned_to_worker_id=1)]:
             self.assertFalse(await assignment_channels(self.db, task))
         await asyncio.sleep(0)
-        self.push.assert_awaited_once_with("Isaac · Task assigned", "Shared")
+        self.push.assert_awaited_once_with("📋 Task assigned · Isaac", "Shared")
 
     async def test_system_both_channels(self):
         await self.configure(ntfy_system="true", email_recipients="mail@example.org")
@@ -73,6 +74,13 @@ class NotificationChannelsTest(IsolatedAsyncioTestCase):
         self.push.assert_awaited_once()
         self.assertIn("animal_care", self.push.await_args.args[1])
         self.mail.send_task_reminder.assert_not_awaited()
+
+    def test_summary_sections(self):
+        tasks = [Task(title="Feed hens"), Task(title="Check seedlings", due_time="08:30")]
+        self.assertEqual(daily_summary(tasks, 1, None, []).splitlines(), [
+            "🔴 Overdue (1)", "• Feed hens", "📋 Today (1)", "08:30  Check seedlings",
+        ])
+        self.assertEqual(daily_summary([], 0, None, []), "✓ No tasks due today")
 
     async def test_summary_without_smtp(self):
         self.db.add_all([Task(title="Shared"), Task(title="Private", visibility="member_only")])

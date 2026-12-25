@@ -153,16 +153,16 @@ async def send_garden_reminders(db, now):
             labels.update(PROMPTS, take_out="Check conditions for outdoor hardening",
                           bring_in="Bring seedlings indoors", cold="Protect outdoor plants")
         for action, due in actions:
-            message = f"{labels[action]} — {name} ({due:%d.%m.%Y %H:%M})"
+            details = ""
             if batch and action in ("take_out", "bring_in", "cold", "hardening", "growing"):
                 if not weather_checked:
                     low = await forecast_low()
                     weather_checked = True
                 if action == "cold" and (low is None or low > max(0, batch["min_c"])):
                     continue
-                message += "\n" + advice(batch, due.date(), frost, low)
+                details += "\n" + advice(batch, due.date(), frost, low)
                 if low is not None:
-                    message += f" Forecast low: {low:.1f} °C."
+                    details += f" Forecast low: {low:.1f} °C."
             skip = None
             for channel in sorted(channels, reverse=True):
                 if not await claim(db, item, action, due.date(), channel, now):
@@ -174,10 +174,18 @@ async def send_garden_reminders(db, now):
                         continue
                 try:
                     if channel == "ntfy":
-                        sent = await ntfy_client.publish("Isaac · Garden", message)
+                        icon = {
+                            "water": "💧", "fertilize": "🌿", "harvest": "🧺", "outdoor": "🧺",
+                            "harvesting": "🧺", "cold": "❄️", "take_out": "☀️", "bring_in": "🏠",
+                        }.get(action, "🌱")
+                        sent = await ntfy_client.publish(
+                            f"{icon} Garden · Isaac",
+                            f"{name}\n{labels[action]}\n🕒 {due:%d.%m.%Y · %H:%M}{details}",
+                        )
                     else:
                         if mail is None:
                             mail = await EmailService.get_configured_service(db)
+                        message = f"{labels[action]} — {name} ({due:%d.%m.%Y %H:%M}){details}"
                         sent = await mail.send_email("Garden reminder", message, to=recipients)
                 except Exception as exc:
                     logger.warning("Garden {} delivery failed ({})", channel, type(exc).__name__)
