@@ -550,7 +550,7 @@ class WeatherService:
             )
             alerts.append(alert)
 
-        # Save alerts to database (email notifications handled by sunset scheduler)
+        # Only notify for new alerts after the database commit.
         # Group related alert types (e.g., frost and freeze are related)
         cold_alerts = {"frost_warning", "freeze_warning"}
 
@@ -587,7 +587,10 @@ class WeatherService:
             if not active_types or (
                 alert.alert_type == "freeze_warning" and "freeze_warning" not in active_types
             ):
-                notifications.append((alert.title, alert.message))
+                notifications.append({
+                    "title": alert.title, "severity": alert.severity.value,
+                    "message": alert.message, "recommended_actions": alert.recommended_actions,
+                })
 
             # Delete only active alerts (not dismissed ones) when replacing
             for old_alert in existing_alerts:
@@ -599,8 +602,21 @@ class WeatherService:
             logger.warning(f"Weather alert created: {alert.title}")
 
         await db.commit()
-        for title, message in notifications:
-            await ntfy_client.publish(f"Isaac · {title}", message)
+        if notifications and not config_settings.is_dev_instance:
+            from routers.settings import get_setting
+            from services.email import EmailService
+
+            if await get_setting(db, "ntfy_weather") == "true":
+                for item in notifications:
+                    await ntfy_client.publish(
+                        f"Isaac · {item['title']}",
+                        f"{item['message']}\n{item['recommended_actions'] or ''}".strip(),
+                    )
+            recipients = await get_setting(db, "email_recipients")
+            if recipients and await get_setting(db, "email_alerts_enabled") == "true":
+                email = await EmailService.get_configured_service(db)
+                for item in notifications:
+                    await email.send_weather_alert(item, to=recipients)
         return alerts
 
     def get_weather_summary(self, reading: WeatherReading) -> Dict[str, Any]:

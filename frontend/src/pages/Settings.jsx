@@ -1,7 +1,7 @@
 import { displaySettings as metricSettings, apiSetting, celsius, metric } from '../units'
 import React, { useState, useEffect } from 'react'
 import { Settings as SettingsIcon, Save, RotateCcw, Mail, Thermometer, RefreshCw, Send, Calendar, Bell, PawPrint, Leaf, Wrench, Clock, Eye, EyeOff, Book, Users, UserPlus, Shield, Trash2, ToggleLeft, ToggleRight, Edit2, Key, X, Check, ShieldCheck, ChevronDown, ChevronRight, Plus, MapPin, Cloud, Server, HardDrive, AlertTriangle, MessageSquare, ExternalLink, Sun, Moon, Languages, UsersRound, Target, FileText, Search, Upload, Image, Bot, Download } from 'lucide-react'
-import { getSettings, updateSetting, resetSetting, resetAllSettings, testColdProtectionEmail, testCalendarSync, testDailyDigest, testGearAlerts, testTrainingAlerts, testMedicalAlerts, testTeamAlertsDigest, testMonthlyPlantingDigest, getUsers, createUser, updateUser, updateUserRole, toggleUserStatus, deleteUser, resetUserPassword, inviteUser, resendInvite, getRoles, createRole, updateRole, deleteRole, getPermissionCategories, getStorageStats, clearLogs, getVersionInfo, updateApplication, pushToProduction, pullFromProduction, checkFeedbackEnabled, getMyFeedback, updateMyFeedback, deleteMyFeedback, submitFeedback, getLogFiles, getAppLogs, clearAppLogs, uploadTeamLogo, runHealthCheck, getHealthLogs, getHealthSummary, clearHealthLogs, getAllInsights, createInsight, updateInsight, deleteInsight, regenerateInsights } from '../services/api'
+import { getSettings, updateSetting, resetSetting, resetAllSettings, testNtfy, testColdProtectionEmail, testCalendarSync, testDailyDigest, testGearAlerts, testTrainingAlerts, testMedicalAlerts, testTeamAlertsDigest, testMonthlyPlantingDigest, getUsers, createUser, updateUser, updateUserRole, toggleUserStatus, deleteUser, resetUserPassword, inviteUser, resendInvite, getRoles, createRole, updateRole, deleteRole, getPermissionCategories, getStorageStats, clearLogs, getVersionInfo, updateApplication, pushToProduction, pullFromProduction, checkFeedbackEnabled, getMyFeedback, updateMyFeedback, deleteMyFeedback, submitFeedback, getLogFiles, getAppLogs, clearAppLogs, uploadTeamLogo, runHealthCheck, getHealthLogs, getHealthSummary, clearHealthLogs, getAllInsights, createInsight, updateInsight, deleteInsight, regenerateInsights } from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import MottoDisplay from '../components/MottoDisplay'
 
@@ -11,6 +11,7 @@ function Settings() {
   const [originalSettings, setOriginalSettings] = useState({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [ntfyTest, setNtfyTest] = useState(null)
   const [sendingTest, setSendingTest] = useState(false)
   const [sendingDigestTest, setSendingDigestTest] = useState(false)
   const [sendingGearTest, setSendingGearTest] = useState(false)
@@ -695,6 +696,16 @@ function Settings() {
     }
   }
 
+  const handleTestNtfy = async () => {
+    setNtfyTest({ pending: true })
+    try {
+      await testNtfy()
+      setNtfyTest({ text: 'ntfy accepted the test. Check your subscribed device.' })
+    } catch (error) {
+      setNtfyTest({ error: true, text: error.response?.data?.detail || 'Could not send the ntfy test.' })
+    }
+  }
+
   const handleTestEmail = async () => {
     setSendingTest(true)
     try {
@@ -987,7 +998,7 @@ function Settings() {
   const locationSettings = ['timezone', 'latitude', 'longitude', 'usda_zone']
   const weatherApiSettings = ['awn_api_key', 'awn_app_key']
   const emailServerSettings = ['smtp_host', 'smtp_port', 'smtp_user', 'smtp_password', 'smtp_from']
-  const emailSettings = ['email_alerts_enabled', 'email_recipients', 'email_daily_digest', 'email_digest_time', 'email_digest_recipient', 'email_team_alerts_digest', 'email_team_alerts_time', 'email_team_alerts_recipient', 'email_monthly_planting_digest']
+  const emailSettings = ['email_recipients', 'email_digest_time', 'email_digest_recipient', 'email_team_alerts_time', 'email_team_alerts_recipient', 'email_monthly_planting_digest']
   const alertSettings = ['frost_warning_temp', 'freeze_warning_temp', 'heat_warning_temp', 'wind_warning_speed', 'rain_warning_inches', 'cold_protection_buffer']
   const calendarSettings = ['calendar_enabled', 'calendar_url', 'calendar_username', 'calendar_password', 'calendar_name', 'calendar_sync_interval']
   const cloudflareSettings = ['cloudflare_api_token', 'cloudflare_account_id', 'cloudflare_app_id']
@@ -997,7 +1008,16 @@ function Settings() {
   const teamSettings = ['team_name', 'team_mission', 'team_units', 'mentoring_day', 'aar_day']
   const aiSettings = ['ai_enabled', 'ai_provider', 'ai_proactive_insights', 'ai_can_create_tasks', 'ollama_url', 'ollama_model', 'anthropic_api_key', 'claude_model', 'openai_api_key', 'openai_model', 'ai_shared_domains', 'knowledge_base_enabled', 'ai_read_only', 'ai_require_confirmation', 'ai_blocked_topics', 'ai_max_response_tokens', 'ai_guardrails_enabled']
 
-  // Simplified notification categories - one setting per category
+  const notificationRows = [
+    ['Other task reminders', 'notify_general', 'notify_general'],
+    ['Weather warnings', 'email_alerts_enabled', 'ntfy_weather'],
+    ['Daily summary', 'email_daily_digest', 'ntfy_daily_digest'],
+    ['Cold protection before sunset', 'email_cold_protection', 'ntfy_cold_protection'],
+    ['Team alerts digest', 'email_team_alerts_digest', 'ntfy_team_alerts_digest'],
+    ['Task assignments', 'email_assignments', 'ntfy_assignments'],
+    ['System warnings', 'email_system', 'ntfy_system'],
+  ]
+
   const notifyCategories = [
     {
       key: 'notify_animal_care',
@@ -1028,6 +1048,7 @@ function Settings() {
     return {
       dashboard: channels.includes('dashboard'),
       email: channels.includes('email'),
+      ntfy: channels.includes('ntfy'),
       calendar: channels.includes('calendar'),
     }
   }
@@ -1037,6 +1058,7 @@ function Settings() {
     const parts = []
     if (channels.dashboard) parts.push('dashboard')
     if (channels.email) parts.push('email')
+    if (channels.ntfy) parts.push('ntfy')
     if (channels.calendar) parts.push('calendar')
     return parts.join(',')
   }
@@ -1191,6 +1213,15 @@ function Settings() {
               className="w-4 h-4 rounded bg-surface-soft border text-farm-green focus:ring-farm-green"
             />
             <span className="text-sm text-secondary">Email</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={channels.ntfy}
+              onChange={() => handleChannelToggle(category.key, 'ntfy')}
+              className="w-4 h-4 rounded bg-surface-soft border text-farm-green focus:ring-farm-green"
+            />
+            <span className="text-sm text-secondary">ntfy</span>
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
             <input
@@ -2117,12 +2148,54 @@ function Settings() {
         {expandedSections.notifications && (
           <div className="mt-4">
             <p className="text-sm text-muted mb-4">
-              Choose which notification channels to use for each type of task.
-              Dashboard shows alerts on the home screen. Email sends reminder notifications.
-              Calendar syncs tasks to your connected calendar.
+              Choose channels and save changes. Digest times under Email Notifications apply to both channels.
+              Everyone subscribed to the ntfy topic can see shared task titles.
+              Worker and member-only tasks stay off the topic.
             </p>
             <div className="space-y-3">
+              {isAdmin && (
+                <div className="rounded-lg border border-subtle divide-y divide-subtle">
+                  {notificationRows.map(([label, emailKey, pushKey]) => (
+                    <fieldset key={emailKey} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                      <legend className="sr-only">{label}</legend>
+                      <span className="font-medium">{label}</span>
+                      <div className="flex gap-5">
+                        {['email', 'ntfy'].map(channel => {
+                          const key = channel === 'email' ? emailKey : pushKey
+                          const value = settings[key]?.value
+                          const grouped = key === 'notify_general'
+                          const checked = grouped ? parseChannels(value)[channel] : value === 'true'
+                          return (
+                            <label key={channel} className="flex items-center gap-2 text-sm cursor-pointer">
+                              <input type="checkbox" className="w-4 h-4 rounded text-farm-green"
+                                checked={checked}
+                                onChange={() => grouped
+                                  ? handleChannelToggle(key, channel)
+                                  : handleChange(key, String(!checked))}
+                              />
+                              {channel === 'email' ? 'Email' : 'ntfy'}
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </fieldset>
+                  ))}
+                </div>
+              )}
               {notifyCategories.map(category => renderNotifyCard(category))}
+              {isAdmin && (
+                <div className="p-4 rounded-lg border border-subtle">
+                  <h3 className="font-medium">ntfy push notifications</h3>
+                  <p className="text-sm text-muted mb-3">Sends a test to everyone subscribed to the topic configured in .env.</p>
+                  <button type="button" onClick={handleTestNtfy} disabled={ntfyTest?.pending}
+                    className="px-3 py-2 rounded-lg bg-farm-green text-white disabled:opacity-50">
+                    {ntfyTest?.pending ? 'Sending…' : 'Test ntfy'}
+                  </button>
+                  <p role="status" className={ntfyTest?.error ? 'text-sm text-red-400' : 'text-sm text-secondary'}>
+                    {ntfyTest?.text}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}

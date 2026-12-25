@@ -9,6 +9,8 @@ from typing import List, Optional
 from datetime import datetime, date, timedelta
 from pydantic import BaseModel, Field, field_validator
 
+import notifications
+import ntfy_client
 from models.database import get_db
 from models.tasks import TaskList, Task, TaskCategory, TaskRecurrence, TaskType, TaskVisibility, FLORIDA_MAINTENANCE_TASKS, task_member_assignments
 from models.users import User
@@ -47,6 +49,14 @@ def send_email_in_background(coro):
     The API response returns immediately while email is sent asynchronously.
     """
     asyncio.create_task(_send_email_background(coro))
+
+
+async def assignment_channels(db, task):
+    prefs = await notifications.preferences(db, "ntfy_assignments", "email_assignments")
+    if prefs["ntfy_assignments"] == "true" and notifications.shared_task(task):
+        due = f" — {task.due_date:%d.%m.%Y}" if task.due_date else ""
+        asyncio.create_task(ntfy_client.publish("Isaac · Task assigned", task.title + due))
+    return task.notify_email and prefs["email_assignments"] == "true"
 
 
 async def enrich_tasks_with_linked_fields(tasks: list, db: AsyncSession) -> list:
@@ -679,8 +689,8 @@ async def create_task(
         await db.commit()
         await db.refresh(db_task)
 
-    # Send assignment notifications (only if notify_email is enabled)
-    if db_task.notify_email:
+    assigned = db_task.assigned_to_user_id or db_task.assigned_to_member_id or db_task.assigned_members
+    if assigned and await assignment_channels(db, db_task):
         try:
             email_service = await EmailService.get_configured_service(db)
             due_date_str = db_task.due_date.strftime("%d.%m.%Y") if db_task.due_date else None
@@ -1010,6 +1020,7 @@ async def update_task(
 
     # Track current assignments before update for notification purposes
     previous_user_id = task.assigned_to_user_id
+    previous_member_id = task.assigned_to_member_id
     previous_worker_id = task.assigned_to_worker_id
 
     # Track current due_date/due_time to detect changes
@@ -1116,6 +1127,7 @@ async def update_task(
         logger.info(f"Task {task.id}: reactivated - date moved from {previous_due_date} to {task.due_date}")
 
     # Handle multiple member assignment if provided
+    added_members = False
     new_member_emails = []  # Track newly assigned members for notifications
     new_user_email = None  # Track newly assigned user for notification
     if updates.assigned_member_ids is not None:
@@ -1129,7 +1141,7 @@ async def update_task(
             members = result.scalars().all()
             task.assigned_members = members
 
-            # Find newly assigned members (not previously assigned)
+            added_members = any(m.id not in current_member_ids for m in members)
             for member in members:
                 if member.id not in current_member_ids and member.email:
                     new_member_emails.append({
@@ -1211,9 +1223,12 @@ async def update_task(
     if calendar_service:
         await calendar_service.sync_task_to_calendar(task, db)
 
-    # Send assignment notifications to newly assigned members/users (only if notify_email is enabled)
-    # Emails are sent in background to avoid blocking the API response (SMTP can timeout)
-    if (new_member_emails or new_user_email) and task.notify_email:
+    newly_assigned = (
+        added_members
+        or (task.assigned_to_user_id and task.assigned_to_user_id != previous_user_id)
+        or (task.assigned_to_member_id and task.assigned_to_member_id != previous_member_id)
+    )
+    if newly_assigned and await assignment_channels(db, task) and (new_member_emails or new_user_email):
         try:
             email_service = await EmailService.get_configured_service(db)
             due_date_str = task.due_date.strftime("%d.%m.%Y") if task.due_date else None

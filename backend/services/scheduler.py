@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import math
 
 import ntfy_client
+import notifications
 from config import settings
 from astral import LocationInfo
 from astral.sun import sun
@@ -36,6 +37,7 @@ scheduler_service: 'SchedulerService' = None
 
 # Default settings (mirrors routers/settings.py)
 DEFAULT_SETTINGS = {
+    **{key: item[0] for key, item in notifications.DEFAULTS.items()},
     "email_alerts_enabled": "true",
     "email_daily_digest": "true",
     "email_digest_time": "06:00",
@@ -715,7 +717,7 @@ class SchedulerService:
         # Schedule team alerts digest - runs 30 minutes after daily digest
         # This separate email only sends if there are team alerts to report
         team_alerts_enabled = await get_setting_value("email_team_alerts_digest")
-        if team_alerts_enabled == "true":
+        if team_alerts_enabled == "true" or await get_setting_value("ntfy_team_alerts_digest") == "true":
             team_alerts_time = await get_setting_value("email_team_alerts_time")
             try:
                 ta_hour, ta_minute = map(int, team_alerts_time.split(":"))
@@ -769,7 +771,6 @@ class SchedulerService:
             if data:
                 async with async_session() as db:
                     reading = await self.weather_service.save_reading(db, data)
-                    # Check for alerts (creates dashboard alerts, email handled by sunset scheduler)
                     await self.weather_service.check_alerts(db, reading)
         except Exception as e:
             logger.error(f"Error polling weather: {e}")
@@ -798,7 +799,8 @@ class SchedulerService:
 
         # Check if daily digest is enabled
         digest_enabled = await get_setting_value("email_daily_digest")
-        if digest_enabled != "true":
+        push_enabled = bool(settings.ntfy_topic.strip()) and await get_setting_value("ntfy_daily_digest") == "true"
+        if digest_enabled != "true" and not push_enabled:
             logger.info("Daily digest is disabled in settings, skipping")
             return
 
@@ -809,7 +811,9 @@ class SchedulerService:
             if recipient:
                 # Use first email from comma-separated list
                 recipient = recipient.split(",")[0].strip()
-        if not recipient:
+        if digest_enabled != "true":
+            recipient = None
+        if not recipient and not push_enabled:
             logger.warning("Daily digest recipient not configured, skipping")
             return
 
@@ -827,51 +831,52 @@ class SchedulerService:
                 logger.info(f"Daily digest already sent today ({today_str}), skipping duplicate")
                 return
 
-        logger.info(f"Sending daily digest to {recipient}...")
+        logger.info("Preparing daily digest")
         try:
             async with async_session() as db:
-                # Get verse of the day
-                import httpx
-                import re
-                verse = None
-                try:
-                    async with httpx.AsyncClient() as client:
-                        response = await client.get(
-                            "https://www.bible.com/verse-of-the-day",
-                            timeout=10.0,
-                            follow_redirects=True
-                        )
-                        response.raise_for_status()
-                        html_content = response.text
-                        match = re.search(r'og:description" content="([^"]+)"', html_content, re.DOTALL)
-                        if match:
-                            content = match.group(1).replace('\n', ' ').strip()
-                            # Match reference followed by optional quote and text
-                            ref_match = re.match(r'^([\d\s]*[A-Za-z]+\s+\d+:\d+(?:-\d+)?)\s*["\u201c]?(.+?)["\u201d]?$', content)
-                            if ref_match:
-                                verse = {
-                                    "reference": ref_match.group(1).strip(),
-                                    "text": ref_match.group(2).strip().strip('"'),
-                                    "version": "NIV"
-                                }
-                            else:
-                                # Fallback: split on first space after reference pattern
-                                parts = content.split(' ', 2)
-                                if len(parts) >= 2:
+                if recipient:
+                    # Get verse of the day
+                    import httpx
+                    import re
+                    verse = None
+                    try:
+                        async with httpx.AsyncClient() as client:
+                            response = await client.get(
+                                "https://www.bible.com/verse-of-the-day",
+                                timeout=10.0,
+                                follow_redirects=True
+                            )
+                            response.raise_for_status()
+                            html_content = response.text
+                            match = re.search(r'og:description" content="([^"]+)"', html_content, re.DOTALL)
+                            if match:
+                                content = match.group(1).replace('\n', ' ').strip()
+                                # Match reference followed by optional quote and text
+                                ref_match = re.match(r'^([\d\s]*[A-Za-z]+\s+\d+:\d+(?:-\d+)?)\s*["\u201c]?(.+?)["\u201d]?$', content)
+                                if ref_match:
                                     verse = {
-                                        "reference": parts[0] + ' ' + parts[1] if ':' in parts[1] else parts[0],
-                                        "text": ' '.join(parts[1:]) if ':' not in parts[1] else parts[2] if len(parts) > 2 else '',
+                                        "reference": ref_match.group(1).strip(),
+                                        "text": ref_match.group(2).strip().strip('"'),
                                         "version": "NIV"
                                     }
-                except Exception as e:
-                    logger.warning(f"Failed to fetch verse of the day: {e}")
+                                else:
+                                    # Fallback: split on first space after reference pattern
+                                    parts = content.split(' ', 2)
+                                    if len(parts) >= 2:
+                                        verse = {
+                                            "reference": parts[0] + ' ' + parts[1] if ':' in parts[1] else parts[0],
+                                            "text": ' '.join(parts[1:]) if ':' not in parts[1] else parts[2] if len(parts) > 2 else '',
+                                            "version": "NIV"
+                                        }
+                    except Exception as e:
+                        logger.warning(f"Failed to fetch verse of the day: {e}")
 
-                if not verse:
-                    verse = {
-                        "reference": "Psalm 104:14",
-                        "text": "He causes the grass to grow for the cattle, and vegetation for the service of man, that he may bring forth food from the earth.",
-                        "version": "NIV"
-                    }
+                    if not verse:
+                        verse = {
+                            "reference": "Psalm 104:14",
+                            "text": "He causes the grass to grow for the cattle, and vegetation for the service of man, that he may bring forth food from the earth.",
+                            "version": "NIV"
+                        }
 
                 # Get today's tasks: due today, overdue, or dateless (all "due today")
                 # Exclude backlog items and worker-assigned tasks - they shouldn't appear in digest
@@ -1064,19 +1069,23 @@ class SchedulerService:
                 except Exception as e:
                     logger.warning(f"Failed to gather team alerts for daily digest: {e}")
 
-                # Get configured email service from database
-                email_service = await self.get_email_service(db)
-                await email_service.send_daily_digest(
-                    tasks=task_dicts,
-                    weather=weather,
-                    alerts=alert_dicts,
-                    recipient=recipient,
-                    verse=verse,
-                    team_alerts=team_alerts if team_alerts else None,
-                )
+                delivered = False
+                if push_enabled:
+                    public_tasks = [t for t in tasks if notifications.shared_task(t)]
+                    summary = notifications.daily_summary(
+                        public_tasks, sum(t.due_date is not None and t.due_date < today for t in public_tasks), weather, alert_dicts
+                    )
+                    delivered = await ntfy_client.publish("Isaac · Daily summary", summary)
+                if recipient:
+                    email_service = await self.get_email_service(db)
+                    mailed = await email_service.send_daily_digest(
+                        tasks=task_dicts, weather=weather, alerts=alert_dicts,
+                        recipient=recipient, verse=verse, team_alerts=team_alerts or None,
+                    )
+                    delivered = delivered or mailed
+                if not delivered:
+                    return
 
-                # Mark digest as sent ONLY after successful email delivery
-                # This ensures retries happen if sending fails
                 from sqlalchemy import update as sql_update
                 result = await db.execute(
                     sql_update(AppSetting)
@@ -1107,7 +1116,8 @@ class SchedulerService:
 
         # Check if team alerts digest is enabled
         team_alerts_enabled = await get_setting_value("email_team_alerts_digest")
-        if team_alerts_enabled != "true":
+        push_enabled = bool(settings.ntfy_topic.strip()) and await get_setting_value("ntfy_team_alerts_digest") == "true"
+        if team_alerts_enabled != "true" and not push_enabled:
             logger.info("Team alerts digest is disabled in settings, skipping")
             return
 
@@ -1118,7 +1128,9 @@ class SchedulerService:
             if recipient:
                 # Use first email from comma-separated list
                 recipient = recipient.split(",")[0].strip()
-        if not recipient:
+        if team_alerts_enabled != "true":
+            recipient = None
+        if not recipient and not push_enabled:
             logger.warning("Team alerts digest recipient not configured, skipping")
             return
 
@@ -1165,7 +1177,7 @@ class SchedulerService:
 
             logger.info(f"Claimed team alerts digest send for {today_str}")
 
-        logger.info(f"Checking for team alerts to send to {recipient}...")
+        logger.info("Checking for team alerts")
         try:
             async with async_session() as db:
                 from sqlalchemy.orm import joinedload
@@ -1271,14 +1283,18 @@ class SchedulerService:
 
                 logger.info(f"Sending team alerts digest: {len(gear_alerts)} gear, {len(training_alerts)} training, {len(medical_alerts)} medical")
 
-                # Get configured email service from database
-                email_service = await self.get_email_service(db)
-                await email_service.send_team_alerts_digest(
-                    recipient=recipient,
-                    gear_alerts=gear_alerts if gear_alerts else None,
-                    training_alerts=training_alerts if training_alerts else None,
-                    medical_alerts=medical_alerts if medical_alerts else None,
-                )
+                if push_enabled:
+                    await ntfy_client.publish(
+                        "Isaac · Team alerts",
+                        f"Gear: {len(gear_alerts)} · Training: {len(training_alerts)} · "
+                        f"Medical: {len(medical_alerts)}. See Isaac for details.",
+                    )
+                if recipient:
+                    email_service = await self.get_email_service(db)
+                    await email_service.send_team_alerts_digest(
+                        recipient=recipient, gear_alerts=gear_alerts or None,
+                        training_alerts=training_alerts or None, medical_alerts=medical_alerts or None,
+                    )
         except Exception as e:
             logger.error(f"Error sending team alerts digest: {e}")
 
@@ -1302,7 +1318,6 @@ class SchedulerService:
                     .where(Task.due_date <= tomorrow)
                     .where(Task.is_completed == False)
                     .where(Task.is_active == True)
-                    .where(Task.notify_email == True)
                     .where(
                         or_(
                             Task.last_notified.is_(None),
@@ -1312,12 +1327,9 @@ class SchedulerService:
                 )
                 tasks = result.scalars().all()
 
-                email_service = await self.get_email_service(db)
                 recipients = await get_setting_value("email_recipients")
-                if not recipients:
-                    logger.debug("No email recipients configured, skipping task reminders")
-                    return
-
+                email_service = await self.get_email_service(db) if recipients else None
+                channels = await notifications.task_channels(db)
                 sent_count = 0
                 for task in tasks:
                     # Skip tasks with a specific due_time - they should use the
@@ -1332,6 +1344,10 @@ class SchedulerService:
                         continue
 
                     # Determine the correct recipient for this task
+                    enabled = notifications.reminder_channels(task, channels)
+                    mail_enabled = task.notify_email and "email" in enabled and recipients
+                    if not mail_enabled and "ntfy" not in enabled:
+                        continue
                     task_recipients = recipients
                     if task.assigned_to_worker_id:
                         # Worker tasks only go to worker's email, NOT global recipients
@@ -1365,7 +1381,10 @@ class SchedulerService:
 
                     await db.commit()
 
-                    # Now safe to send - we've claimed this task
+                    if "ntfy" in enabled:
+                        await ntfy_client.publish("Isaac · Upcoming task", f"{task.title} — {task.due_date:%d.%m.%Y}")
+                    if not mail_enabled:
+                        continue
                     await email_service.send_task_reminder({
                         "title": task.title,
                         "description": task.description,
@@ -1399,11 +1418,15 @@ class SchedulerService:
                 stats = await sync_all_animal_reminders(db)
                 logger.info(f"Animal care schedule sync: {stats}")
 
-                email_service = await self.get_email_service(db)
                 recipients = await get_setting_value("email_recipients")
-                if not recipients:
-                    logger.debug("No email recipients configured, skipping animal schedule emails")
-                    return
+                email_service = await self.get_email_service(db) if recipients else None
+                enabled = (await notifications.task_channels(db))["notify_animal_care"]
+
+                async def animal_reminder(info):
+                    if "ntfy" in enabled:
+                        await ntfy_client.publish("Isaac · Animal care", f"{info['title']} — {info['due_date']:%d.%m.%Y}")
+                    if recipients and "email" in enabled:
+                        await email_service.send_task_reminder(info, to=recipients)
 
                 # Check horses for farrier (legacy - for email alerts)
                 # Note: next_farrier_date may not exist on all Animal records
@@ -1419,13 +1442,13 @@ class SchedulerService:
 
                     for horse in horses_need_farrier:
                         days_until = (horse.next_farrier_date - today).days
-                        await email_service.send_task_reminder({
+                        await animal_reminder({
                             "title": f"Farrier needed for {horse.name}",
                             "description": f"{horse.name} is due for hoof trimming",
                             "due_date": horse.next_farrier_date,
                             "category": "Animal Care",
                             "notes": f"Due in {days_until} days" if days_until > 0 else "Overdue!",
-                        }, to=recipients)
+                        })
                 except Exception as e:
                     logger.warning(f"Skipping farrier check (column may not exist): {e}")
 
@@ -1441,13 +1464,13 @@ class SchedulerService:
 
                     for animal in animals_need_worming:
                         days_until = (animal.next_worming_date - today).days
-                        await email_service.send_task_reminder({
+                        await animal_reminder({
                             "title": f"Worming due for {animal.name}",
                             "description": f"{animal.name} ({animal.animal_type.value}) needs worming",
                             "due_date": animal.next_worming_date,
                             "category": "Animal Care",
                             "notes": f"Rotation: {animal.wormer_rotation}" if animal.wormer_rotation else "",
-                        }, to=recipients)
+                        })
                 except Exception as e:
                     logger.warning(f"Skipping worming check (column may not exist): {e}")
 
@@ -1464,13 +1487,13 @@ class SchedulerService:
 
                     for steer in cattle_ready:
                         days_until = (steer.estimated_slaughter_date - today).days
-                        await email_service.send_task_reminder({
+                        await animal_reminder({
                             "title": f"Schedule slaughter for {steer.name}",
                             "description": f"Steer {steer.name} approaching target date",
                             "due_date": steer.estimated_slaughter_date,
                             "category": "Animal Care",
                             "notes": f"Processor: {steer.processor}" if steer.processor else "Contact processor to schedule",
-                        }, to=recipients)
+                        })
                 except Exception as e:
                     logger.warning(f"Skipping slaughter check (column may not exist): {e}")
 
@@ -1793,8 +1816,10 @@ class SchedulerService:
         try:
             # Get recipients from settings
             recipients = await get_setting_value("email_recipients")
-            if not recipients:
-                logger.warning("No email recipients configured, skipping cold protection email")
+            push_enabled = await get_setting_value("ntfy_cold_protection") == "true"
+            if await get_setting_value("email_cold_protection") != "true":
+                recipients = None
+            if not recipients and not push_enabled:
                 return
 
             plant_dicts = [
@@ -1846,6 +1871,17 @@ class SchedulerService:
                         ]
                     }
 
+                if push_enabled:
+                    lines = [f"Sunset {sunset_time} · Low {(forecast_low - 32) / 1.8:.1f} °C"]
+                    if plant_dicts:
+                        lines.append("Protect: " + ", ".join(p["name"] for p in plant_dicts))
+                    if animal_dicts:
+                        lines.append("Blankets: " + ", ".join(a["name"] for a in animal_dicts))
+                    if freeze_warning:
+                        lines.append(freeze_warning["message"])
+                    await ntfy_client.publish("Isaac · Cold protection", "\n".join(lines))
+                if not recipients:
+                    return
                 email_service = await self.get_email_service(db)
                 await email_service.send_cold_protection_reminder(
                     plants=plant_dicts,
@@ -1908,6 +1944,7 @@ class SchedulerService:
                 tasks = result.scalars().all()
 
                 alerts_sent = 0
+                channels = await notifications.task_channels(db)
                 tasks_with_alerts = [t for t in tasks if t.reminder_alerts]
                 if tasks_with_alerts:
                     logger.info(f"Found {len(tasks_with_alerts)} tasks with reminder_alerts configured")
@@ -1957,6 +1994,9 @@ class SchedulerService:
                         # This prevents overlap between scheduler runs at the boundaries
                         time_until_alert = (alert_time - now).total_seconds() / 60  # minutes
                         if 0 <= time_until_alert <= 5:  # 5 minute window, strictly before or at alert time
+                            enabled = notifications.reminder_channels(task, channels)
+                            if not enabled.intersection({"email", "ntfy"}):
+                                continue
                             # Mark as sent FIRST to prevent duplicates on rapid restarts
                             # IMPORTANT: Create a NEW dict so SQLAlchemy detects the change.
                             # In-place mutation of JSON columns is not detected by the ORM.
@@ -1968,14 +2008,14 @@ class SchedulerService:
                             flag_modified(task, "alerts_sent")
                             await db.commit()
 
-                            # Worker reminders are private to the assigned worker.
-                            if not task.assigned_to_worker_id:
+                            if "ntfy" in enabled:
                                 await ntfy_client.publish(
                                     "Isaac · Task reminder",
                                     f"{task.title} — {due_datetime:%d.%m.%Y %H:%M}",
                                 )
 
-                            await self.send_task_reminder_email(task, minutes_before)
+                            if "email" in enabled:
+                                await self.send_task_reminder_email(task, minutes_before)
                             alerts_sent += 1
                             logger.info(f"Sent reminder for task '{task.title}' ({minutes_before} min before)")
 
@@ -2162,7 +2202,9 @@ class SchedulerService:
                         # Send email alert (skip on dev to avoid duplicates)
                         if not settings.is_dev_instance:
                             recipients = await get_setting_value("email_recipients")
-                            if recipients:
+                            if await get_setting_value("ntfy_system") == "true":
+                                await ntfy_client.publish("Isaac · Storage critical", alert.message)
+                            if recipients and await get_setting_value("email_system") == "true":
                                 email_service = await self.get_email_service(db)
                                 await email_service.send_email(
                                     to=recipients,

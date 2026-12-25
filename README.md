@@ -374,9 +374,21 @@ An empty topic disables push. For a private server, set `NTFY_SERVER` to its
 HTTPS base URL (default `https://ntfy.sh`) and optionally set `NTFY_TOKEN`
 to a publish token.
 
-Subscribers receive task titles and due times at configured reminder intervals,
-except for worker-only tasks. New weather warnings and escalations from frost
-to freeze also trigger pushes. SMTP is optional. Development instances skip push.
+In **Settings → Notification Categories**, admins can choose email and ntfy
+independently, then save changes. Use **Test ntfy** to send a real test to
+every subscriber, including from a development instance. Automatic pushes
+are disabled on development instances. SMTP is optional.
+
+- Weather warnings and task reminders default to push when a topic is set.
+  Existing saved task categories keep their channel selections. Check animal
+  care, plant care and maintenance separately.
+- Enable daily summaries, team digests, sunset cold protection, task assignments
+  and system warnings individually. Both channels use the digest times under
+  **Email Notifications**.
+- The topic is shared. Pushes include shared task titles and due dates.
+  Worker and member-only tasks are excluded. Team digests show counts only.
+  Daily summaries include up to ten tasks, weather and active warnings.
+
 Anyone who knows an unprotected topic can read its messages. Use a protected
 topic for private data.
 

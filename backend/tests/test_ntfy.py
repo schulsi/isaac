@@ -31,6 +31,12 @@ class NtfyTests(IsolatedAsyncioTestCase):
         self.assertFalse(await ntfy_client.publish("Isaac", "Test"))
         self.post.assert_not_called()
 
+    async def test_explicit_test_on_dev(self):
+        self.settings.is_dev_instance = True
+        self.post.return_value = httpx.Response(403, request=httpx.Request("POST", "https://push.example/"))
+        self.assertFalse(await ntfy_client.publish("Isaac", "Test", manual_test=True))
+        self.post.assert_awaited_once()
+
     async def test_timeout_without_token(self):
         self.settings.ntfy_token = ""
         self.post.side_effect = httpx.ReadTimeout("timeout")

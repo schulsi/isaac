@@ -12,6 +12,7 @@ from datetime import datetime
 import re
 
 from config import settings as defaults
+import notifications
 from models.database import get_db
 from models.settings import AppSetting
 from models.users import User
@@ -149,20 +150,8 @@ DEFAULT_SETTINGS = {
         "description": "Cloudflare Access application ID"
     },
 
-    # === Notification Category Settings (Simplified) ===
-    # These control notifications for each category of tasks
-    "notify_animal_care": {
-        "value": "dashboard,email,calendar",
-        "description": "Notifications for animal care tasks (vet, vaccinations, worming, etc.)"
-    },
-    "notify_plant_care": {
-        "value": "dashboard,email,calendar",
-        "description": "Notifications for plant care tasks (watering, fertilizing, harvesting, etc.)"
-    },
-    "notify_maintenance": {
-        "value": "dashboard,email,calendar",
-        "description": "Notifications for preventive maintenance reminders"
-    },
+    **{key: {"value": value, "description": description}
+       for key, (value, description) in notifications.DEFAULTS.items()},
 
     # Reminder Alert Settings (per-category)
     # Each category can have its own alert intervals, or use "" to inherit from default
@@ -1587,7 +1576,7 @@ async def update_setting(key: str, data: SettingUpdate, db: AsyncSession = Depen
             logger.warning(f"Could not reschedule daily digest: {e}")
 
     # Reschedule team alerts digest if settings changed
-    if key in ("email_team_alerts_digest", "email_team_alerts_time"):
+    if key in ("email_team_alerts_digest", "ntfy_team_alerts_digest", "email_team_alerts_time"):
         try:
             from main import scheduler
             if scheduler:
@@ -1638,6 +1627,17 @@ async def reset_all_settings(db: AsyncSession = Depends(get_db), admin: User = D
 
     await db.commit()
     return {"message": "All settings reset to defaults", "count": len(settings)}
+
+
+@router.post("/test-ntfy/")
+async def test_ntfy(admin: User = Depends(require_admin)):
+    import ntfy_client
+
+    if not defaults.ntfy_topic.strip():
+        raise HTTPException(status_code=400, detail="Set NTFY_TOPIC in .env and restart the backend first.")
+    if not await ntfy_client.publish("Isaac · Test", "Test notification from Isaac.", manual_test=True):
+        raise HTTPException(status_code=502, detail="ntfy test failed. Check the server, topic and publish credentials.")
+    return {"success": True}
 
 
 @router.post("/test-cold-protection-email/")
