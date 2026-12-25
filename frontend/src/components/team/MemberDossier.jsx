@@ -86,7 +86,7 @@ function MemberDossier({ member, settings, onEdit, onDelete, onUpdate }) {
       setLoading(true)
       try {
         switch (activeTab) {
-          case 'health':
+          case 'health': {
             const [weightRes, vitalsRes, avgRes, typesRes] = await Promise.all([
               getWeightHistory(member.id),
               getVitalsHistory(member.id),
@@ -98,7 +98,8 @@ function MemberDossier({ member, settings, onEdit, onDelete, onUpdate }) {
             setVitalsAverages(avgRes.data)
             setVitalTypes(typesRes.data)
             break
-          case 'medical':
+          }
+          case 'medical': {
             const [medRes, apptRes] = await Promise.all([
               getMedicalHistory(member.id),
               getMemberAppointments(member.id)
@@ -106,14 +107,17 @@ function MemberDossier({ member, settings, onEdit, onDelete, onUpdate }) {
             setMedicalHistory(medRes.data)
             setAppointments(apptRes.data)
             break
-          case 'mentoring':
+          }
+          case 'mentoring': {
             const sessRes = await getMentoringSessions(member.id)
             setSessions(sessRes.data)
             break
-          case 'observations':
+          }
+          case 'observations': {
             const obsRes = await getMemberObservations(member.id)
             setObservations(obsRes.data)
             break
+          }
         }
       } catch (err) {
         console.error('Failed to load tab data:', err)

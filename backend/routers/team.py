@@ -5340,11 +5340,11 @@ async def get_growth_curves(
 
     # Convert percentile curves to imperial for weight/height
     if measurement_type == "weight":
-        for pct_key, points in curves["percentile_lines"].items():
+        for points in curves["percentile_lines"].values():
             for pt in points:
                 pt["value"] = round(kg_to_lbs(pt["value"]), 2)
     elif measurement_type == "height":
-        for pct_key, points in curves["percentile_lines"].items():
+        for points in curves["percentile_lines"].values():
             for pt in points:
                 pt["value"] = round(cm_to_inches(pt["value"]), 2)
     # BMI stays as kg/m²

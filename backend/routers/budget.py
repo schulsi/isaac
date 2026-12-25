@@ -1567,7 +1567,7 @@ async def get_period_summary(
                             m_cursor = date(m_cursor.year, m_cursor.month + 1, 1)
 
                     # Subtract actual spending on those categories
-                    for cat_id, total_spent in prev_spending_map.items():
+                    for total_spent in prev_spending_map.values():
                         rollover_balance += total_spent  # total_spent is negative
 
                     # Subtract any Roll Over category transactions (money moved out)
@@ -1658,9 +1658,9 @@ async def get_period_summary(
                                and c.id != transfer_cat.id]
 
                 # Helper to calculate bills for a specific half-period
-                def calc_half_bills(year, month, is_first_half):
+                def calc_half_bills(year, month, is_first_half, bills):
                     total = 0.0
-                    for bill in owned_bills:
+                    for bill in bills:
                         if bill.billing_months:
                             active_months = [int(bm.strip()) for bm in bill.billing_months.split(',') if bm.strip()]
                             if month not in active_months:
@@ -1684,8 +1684,8 @@ async def get_period_summary(
                 current_year = start_date.year
 
                 # Calculate bills for each half
-                first_half_bills = calc_half_bills(current_year, current_month, True)
-                second_half_bills = calc_half_bills(current_year, current_month, False)
+                first_half_bills = calc_half_bills(current_year, current_month, True, owned_bills)
+                second_half_bills = calc_half_bills(current_year, current_month, False, owned_bills)
 
                 # Determine which half we're viewing
                 if is_first_half:
@@ -2170,7 +2170,7 @@ async def get_spending_trends(
             periods[period_key]["categories"][name] = round(abs(amount), 2)
 
         # Recalculate total_expenses from live category data
-        for pk, pdata in periods.items():
+        for pdata in periods.values():
             if "categories" in pdata:
                 pdata["total_expenses"] = round(sum(pdata["categories"].values()), 2)
 

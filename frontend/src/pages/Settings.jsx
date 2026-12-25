@@ -2754,7 +2754,7 @@ function Settings() {
                             const formData = new FormData()
                             formData.append('file', file)
                             await uploadTeamLogo(formData)
-                            loadSettings()
+                            await fetchSettings()
                             setMessage({ type: 'success', text: 'Logo uploaded successfully!' })
                           } catch (err) {
                             setMessage({ type: 'error', text: 'Failed to upload logo' })

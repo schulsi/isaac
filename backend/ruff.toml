@@ -1,0 +1,14 @@
+target-version = "py311"
+
+[lint]
+# Start with syntax, undefined names, invalid control flow and common bug patterns.
+select = ["E9", "F6", "F7", "F81", "F82", "B0"]
+
+[lint.flake8-bugbear]
+# FastAPI evaluates dependency declarations when registering routes.
+extend-immutable-calls = [
+    "fastapi.Body", "fastapi.Depends", "fastapi.File", "fastapi.Query",
+    "services.permissions.require_create", "services.permissions.require_delete",
+    "services.permissions.require_edit", "services.permissions.require_interact",
+    "services.permissions.require_view",
+]

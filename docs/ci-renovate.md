@@ -8,14 +8,27 @@ not publish images, deploy to the server or need a Renovate token.
 
 | Check | What must pass |
 | --- | --- |
-| Backend | Python 3.11 dependency installation, `pip check`, unit tests and application startup |
-| Frontend | Node 24, `npm ci`, `npm test` and the production build |
+| Backend | Python 3.11, Ruff, dependency installation, `pip check`, unit tests and application startup |
+| Frontend | Node 24, `npm ci`, ESLint, `npm test` and the production build |
 | Docker Compose | Compose validation, both image builds, startup, the React entry point and the API health response through HTTPS and Nginx |
 
 The Compose job uses an ephemeral key and a loopback port on a fresh runner.
 It deletes its own volumes afterwards. Keep this job isolated from production.
 After the first successful run, the three job names can be selected as
 required status checks in a GitHub ruleset for `main`.
+
+## Run lint checks locally
+
+Run these commands from the repository root with a Python 3.11 virtual
+environment active and Node 24 installed.
+
+```sh
+(cd backend && python -m pip install -r requirements-lint.txt && ruff check .)
+(cd frontend && npm ci && npm run lint)
+```
+
+Ruff checks for Python errors and common bugs. ESLint checks JavaScript,
+JSX and React hook usage. Unused variable checks are disabled in JSX files.
 
 ## Connect the existing Renovate server
 

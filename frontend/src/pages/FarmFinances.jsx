@@ -1035,6 +1035,7 @@ function FarmFinances() {
           getCategoryColor={getCategoryColor}
           getStatusBadge={getStatusBadge}
           getPaymentProgress={getPaymentProgress}
+          handleSendSaleReceipt={handleSendSaleReceipt}
           handleDeleteSale={handleDeleteSale}
           handleDeleteLivestock={handleDeleteLivestock}
           handleDeleteOrder={handleDeleteOrder}
@@ -1809,7 +1810,7 @@ function OverviewTab({ summary, outstandingPayments, formatCurrency, onAddPaymen
 function BusinessTab({
   sales, livestock, orders, customers, expenses,
   formatCurrency, formatAnimalType, getCategoryColor, getStatusBadge, getPaymentProgress,
-  handleDeleteSale, handleDeleteLivestock, handleDeleteOrder, handleCompleteOrder, handleSendReceipt, handleSendInvoice,
+  handleSendSaleReceipt, handleDeleteSale, handleDeleteLivestock, handleDeleteOrder, handleCompleteOrder, handleSendReceipt, handleSendInvoice,
   handleDeleteCustomer, handleDeleteExpense, handleDeletePayment, handleSendPaymentReceipt,
   handleAddScheduledInvoice, handleEditScheduledInvoice, handleDeleteScheduledInvoice, handleSendScheduledInvoiceNow,
   onAddSale, onAddOrder, onAddCustomer, onAddExpense,

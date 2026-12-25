@@ -226,7 +226,6 @@ from routers import (
     chat_router,
     setup_router,
 )
-from routers.settings import get_setting
 from routers.auth import require_admin
 
 

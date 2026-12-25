@@ -98,7 +98,7 @@ def batch_actions(batch, plan, now, last_frost):
     for day in (now.date() - timedelta(days=1), now.date()):
         if day < since:
             continue
-        def at(clock):
+        def at(clock, day=day):
             return datetime.combine(day, time.fromisoformat(clock), now.tzinfo)
 
         def ready(moment):

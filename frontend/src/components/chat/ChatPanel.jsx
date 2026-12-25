@@ -216,7 +216,9 @@ function ChatPanel({ isOpen, onClose, onUnreadCountChange }) {
       try {
         const res = await getUnreadInsightCount()
         onUnreadCountChange?.(res.data.unread_count || 0)
-      } catch {}
+      } catch {
+        // Keep the updated insights even if refreshing the unread count fails.
+      }
     } catch (err) {
       console.error('Failed to mark insight read:', err)
     }
@@ -230,7 +232,9 @@ function ChatPanel({ isOpen, onClose, onUnreadCountChange }) {
       try {
         const res = await getUnreadInsightCount()
         onUnreadCountChange?.(res.data.unread_count || 0)
-      } catch {}
+      } catch {
+        // Keep the updated insights even if refreshing the unread count fails.
+      }
     } catch (err) {
       console.error('Failed to dismiss insight:', err)
     }

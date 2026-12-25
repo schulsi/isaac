@@ -207,7 +207,6 @@ async def gather_budget_context(db: AsyncSession) -> str:
     Uses bi-weekly pay periods (1st-14th, 15th-end) matching the budget system."""
     from models.budget import BudgetCategory, BudgetTransaction, BudgetIncome, CategoryType
     from calendar import monthrange
-    from sqlalchemy import func
 
     lines = []
 

@@ -307,7 +307,7 @@ function WorkerVisitTasksTab({ worker }) {
     const taskIdx = standardTasks.findIndex(t => t.id === taskId)
     if (taskIdx === -1) return
 
-    let newIdx = taskIdx
+    let newIdx
     if (direction === 'up' && taskIdx > 0) {
       newIdx = taskIdx - 1
     } else if (direction === 'down' && taskIdx < standardTasks.length - 1) {
@@ -453,7 +453,7 @@ function WorkerVisitTasksTab({ worker }) {
     const taskIdx = activeTasks.findIndex(t => t.id === taskId)
     if (taskIdx === -1) return
 
-    let newIdx = taskIdx
+    let newIdx
     if (direction === 'up' && taskIdx > 0) {
       newIdx = taskIdx - 1
     } else if (direction === 'down' && taskIdx < activeTasks.length - 1) {
