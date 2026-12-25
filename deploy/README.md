@@ -1,77 +1,59 @@
-# Isaac/Levi Deployment Guide
+# Manual deployment on Linux
 
-## Quick Start
+For a complete installation with Nginx and HTTPS, follow the [Docker guide](../docker/README.md).
+This directory contains example systemd units for a manual installation.
+The commands below assume a checkout in `/opt/isaac`, Python 3.15 and Node.js 26.
 
-### On the Raspberry Pi:
+## Build the application
 
-1. **Clone or copy the project** to `/opt/isaac/`
-
-2. **Run the setup script:**
-   ```bash
-   cd /opt/isaac/deploy
-   sudo ./install.sh
-   ```
-
-3. **Configure your settings:**
-   ```bash
-   nano /opt/isaac/backend/.env
-   ```
-
-4. **Start the service:**
-   ```bash
-   sudo systemctl start isaac-backend
-   ```
-
-5. **Access the dashboard:**
-   - Local: http://isaac.local:8000
-   - With SSL: https://isaac.local:8000
-
----
-
-## Setup Options
-
-### Basic Setup (no external access)
 ```bash
-sudo ./setup.sh
+cd /opt/isaac/backend
+python3.15 -m venv venv
+venv/bin/python -m pip install -r requirements.txt
+cd ../frontend
+npm ci
+npm run build
 ```
 
-### With SSL Certificates (recommended)
-```bash
-sudo ./setup.sh --with-ssl
+For a new installation, copy [backend/.env.example](../backend/.env.example)
+to `backend/.env`. Replace the sample values and set a persistent `SECRET_KEY`.
+For an existing installation, preserve the current environment and
+[encryption key](../backend/RESTORATION.md).
+
+Review [the backend service](isaac-backend.service.example) and change the
+user, group and paths to match your host. Ensure the service account can
+write to `backend/data` and `/opt/isaac/logs`. For a local reverse proxy,
+bind Uvicorn to `127.0.0.1`. Install your edited unit as
+`/etc/systemd/system/isaac-backend.service` and run `sudo systemctl daemon-reload`.
+Configure your web server to serve `frontend/dist` with an SPA fallback
+and forward `/api/` to the backend on port 8000, stripping the prefix.
+The [kiosk unit](isaac-kiosk.service.example) is optional.
+
+## Configuration
+
+Set your own coordinates and timezone in `backend/.env` and check the saved
+location in Settings. The example uses Bötzingen, Germany.
+
+```dotenv
+TIMEZONE=Europe/Berlin
+LATITUDE=48.0764
+LONGITUDE=7.7248
 ```
 
-### With Cloudflare Tunnel (for remote access)
-```bash
-sudo ./setup.sh --with-cloudflare
-```
+[ntfy](../README.md#ntfy-push-notifications) works independently of email.
+Ambient Weather station credentials are optional for [DWD forecasts](../docker/README.md#germany).
 
-### Full Setup (recommended)
-```bash
-sudo ./setup.sh --with-ssl --with-cloudflare
-```
+### Ambient Weather station
 
----
-
-## Required Configuration
-
-Edit `/opt/isaac/backend/.env` with your settings:
-
-### Weather (Required)
-Get API keys from: https://ambientweather.net/account
-```
+```dotenv
 AWN_API_KEY=your_api_key
 AWN_APP_KEY=your_app_key
 ```
 
-### Location (Required)
-For sunrise/sunset calculations:
-```
-LATITUDE=35.0000
-LONGITUDE=-90.0000
-```
+### Email notifications
 
-### Email Notifications (Recommended)
-For Protonmail SMTP:
+Example SMTP configuration for Proton Mail
+
 ```
 SMTP_HOST=smtp.protonmail.ch
 SMTP_PORT=587
@@ -136,7 +118,7 @@ sudo systemctl disable isaac-backend
 │   └── .env          # Configuration
 ├── frontend/         # React frontend
 │   └── dist/         # Built frontend files
-├── deploy/           # Deployment scripts
+├── deploy/           # Example systemd units
 ├── certs/            # SSL certificates
 └── logs/             # Service logs
 ```
@@ -160,7 +142,7 @@ python -c "import main"
 ```bash
 # Rebuild frontend
 cd /opt/isaac/frontend
-npm install
+npm ci
 npm run build
 ```
 
@@ -170,10 +152,10 @@ npm run build
 sqlite3 /opt/isaac/backend/data/levi.db ".tables"
 
 # Backup database
-cp /opt/isaac/backend/data/levi.db /opt/isaac/backend/data/levi.db.backup
+sqlite3 /opt/isaac/backend/data/levi.db ".backup /opt/isaac/backend/data/levi.db.backup"
 ```
 
 ### Permission issues
-```bash
-sudo chown -R your_user:your_user /opt/isaac
-```
+
+Check the service user in the installed unit and verify its access to the
+database directory and log files.

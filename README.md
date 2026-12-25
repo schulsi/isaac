@@ -5,14 +5,16 @@
 <h1 align="center">Isaac</h1>
 <h3 align="center">Farm & Homestead Assistant</h3>
 
+> **About this fork** — This independent fork of [n0mad1k/isaac](https://github.com/n0mad1k/isaac) adapts Isaac for gardening in Germany, from sowing indoors to planting outside. It adds local weather warnings, metric units, euro displays and ntfy reminders.
+
 <p align="center">
   <em>"Isaac planted crops in that land and the same year reaped a hundredfold, because the LORD blessed him." — Genesis 26:12</em>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-Commons%20Clause-blue" alt="License">
-  <img src="https://img.shields.io/badge/python-3.11+-green" alt="Python">
-  <img src="https://img.shields.io/badge/react-18.3-blue" alt="React">
+  <img src="https://img.shields.io/badge/python-3.15-green" alt="Python">
+  <img src="https://img.shields.io/badge/react-19-blue" alt="React">
   <img src="https://img.shields.io/badge/platform-Raspberry%20Pi-red" alt="Platform">
 </p>
 
@@ -23,14 +25,24 @@ Track your plants, animals, equipment, finances, and more — all from a beautif
 
 ---
 
+## What changed in this fork
+
+- **[Germany](docker/README.md#germany)** — Get DWD municipal warnings and DWD ICON forecasts without a personal weather station. The interface displays metric units and euros. Existing amounts keep their numeric value.
+- **[Seed batches](#from-indoor-starts-to-harvest)** — Track germination, potting up, hardening off and transplanting. Record each step when it happens.
+- **[Plant care](#planting-and-care-reminders)** — Schedule sowing, watering, feeding and harvest checks. Outdoor watering reminders can skip a check after enough rain.
+- **[ntfy](#ntfy-push-notifications)** — Choose push, email or both by category. Test delivery in Settings and see overdue tasks separately in the daily summary.
+- **[Maintenance](docs/ci-renovate.md)** — GitHub Actions checks the backend, frontend and Docker Compose deployment. Renovate proposes dependency updates.
+
+See the [changelog](CHANGELOG.md) for the full fork summary and [backend recovery notes](backend/RESTORATION.md) for compatibility limits. Screenshots below come from the upstream wiki and may differ from this fork.
+
 ## At a Glance
 
 ![Dashboard](https://raw.githubusercontent.com/wiki/n0mad1k/isaac/images/dashboard.png)
 
-Isaac gives you a single dashboard to manage your entire homestead. Live weather from your own station, today's tasks and schedule, frost protection alerts, feeding schedules, sun/moon data, and budget overview — all updating in real time.
+Isaac gives you a single dashboard to manage your entire homestead. Weather forecasts and optional station readings, today's tasks and schedule, frost protection alerts, feeding schedules, sun/moon data, and budget overview — all updating in real time.
 
 **Dashboard widgets include:**
-- Real-time weather conditions from your personal weather station
+- Local forecasts, weather warnings and optional station readings
 - Today's schedule with time and location badges
 - Sun/moon rise and set times with civil twilight
 - Animal feeding schedule
@@ -308,7 +320,9 @@ Manage external workers and farm hands with multi-language support.
 
 ---
 
-### Email Notifications
+### Notifications
+
+[ntfy push notifications](#ntfy-push-notifications) work independently of SMTP. Email supports the following features.
 
 - **Daily digest** — morning email with today's tasks, weather forecast, overdue items, and alerts
 - **Weather alerts** — frost, freeze, heat, wind, and rain warning emails
@@ -340,13 +354,7 @@ Manage external workers and farm hands with multi-language support.
 
 ## Why Isaac?
 
-**Built for real homesteaders.** Not a corporate farm platform. Not a spreadsheet. Isaac was built by a homesteader, for homesteaders — people who need to track when the goats need worming, whether the tomatoes will survive tonight's frost, and how much they spent on hay this month.
-
-**Runs on a Raspberry Pi.** Your data stays on your property. No cloud subscriptions, no monthly fees, no one mining your farm data. Just a $50 computer on your kitchen counter.
-
-**Works offline.** Isaac runs entirely on your local network. Weather data caches, tasks are stored locally, and everything works even if your internet goes down. Installable as a Progressive Web App (PWA) on any device.
-
-**Access from anywhere.** When you do want remote access, set up Tailscale (free VPN) or Cloudflare Tunnel in minutes. Check on the farm from your phone while you're at the feed store.
+**Self-hosted.** Isaac stores your records in SQLite on your Raspberry Pi or Linux server. You can use local records on your home network during an internet outage. Forecast updates, remote push delivery and other external integrations require access to their respective services.
 
 **Touch-friendly.** Designed for a Pi with a touchscreen on the barn wall, a tablet in the kitchen, or your phone in the field. Big buttons, clean interface, on-screen keyboard — works with dirty hands.
 
@@ -360,27 +368,23 @@ Manage external workers and farm hands with multi-language support.
 
 ## Quick Start
 
-**Hardware:** Raspberry Pi 4/5 (4GB+ RAM) or any Linux server
+For a new installation, use a Raspberry Pi or Linux server with Git, Docker and Docker Compose installed.
 
 ```bash
-# Clone
-git clone https://github.com/n0mad1k/isaac.git /opt/isaac
-cd /opt/isaac
-
-# Backend
-cd backend && python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt && deactivate
-
-# Frontend
-cd ../frontend && npm install && npm run build
-
-# Start
-sudo systemctl start isaac-backend nginx
+git clone https://github.com/schulsi/isaac.git
+cd isaac/docker
+cp .env.example .env
 ```
 
-Open `https://your-pi-ip` and the setup wizard walks you through creating your admin account and configuring your homestead.
+Replace the placeholder `SECRET_KEY` in `.env` with a random value, for example the output of `openssl rand -hex 32`. Set your timezone and coordinates, then start Isaac from the same directory.
 
-See the **[full installation guide](https://github.com/n0mad1k/isaac/wiki/Installation)** for the complete step-by-step setup including SSL, Nginx, CalDAV, and kiosk mode.
+```bash
+docker compose up -d --build
+```
+
+Open `https://<server-address>` and create your admin account. The frontend uses a self-signed certificate by default. See the [Docker guide](docker/README.md) for ports, backups and updates.
+
+**Upgrading an existing installation?** Keep your existing configuration and encryption key. Back up your data and review the [backend recovery notes](backend/RESTORATION.md) before upgrading.
 
 ---
 
@@ -391,7 +395,7 @@ See the **[full installation guide](https://github.com/n0mad1k/isaac/wiki/Instal
 | **[Tailscale](https://github.com/n0mad1k/isaac/wiki/Remote-Access#tailscale-vpn)** | Personal/family access from anywhere | 5 minutes |
 | **[Cloudflare Tunnel](https://github.com/n0mad1k/isaac/wiki/Remote-Access#cloudflare-tunnel)** | Public access via custom domain | 15 minutes |
 
-Both options require **zero port forwarding** and **never expose your home IP**.
+The links above describe the upstream remote access setup.
 
 ---
 
@@ -402,6 +406,7 @@ Both options require **zero port forwarding** and **never expose your home IP**.
 | **[Ambient Weather](https://github.com/n0mad1k/isaac/wiki/Integrations#weather-ambient-weather-network)** | Real-time weather from your station, automatic frost/heat/wind alerts |
 | **[DWD ICON / Open-Meteo](https://open-meteo.com/en/docs/dwd-api)** | Fallback forecasts when no weather station is available |
 | **[CalDAV](https://github.com/n0mad1k/isaac/wiki/Integrations#caldav-calendar-sync)** | Bi-directional calendar sync with iPhone and Android |
+| **[ntfy](#ntfy-push-notifications)** | Push reminders, daily summaries and alerts to a shared topic |
 | **[Email (SMTP)](https://github.com/n0mad1k/isaac/wiki/Integrations#email-notifications)** | Daily digest, weather alerts, task reminders, invoices |
 | **[AI Assistant](https://github.com/n0mad1k/isaac/wiki/Integrations#ai-assistant)** | Farm questions answered by Claude, ChatGPT, or Ollama |
 | **[PFAF / Permapeople](https://github.com/n0mad1k/isaac/wiki/Integrations#plant-data-import)** | Import plant data from reference databases |
@@ -431,7 +436,13 @@ are disabled on development instances. SMTP is optional.
   **Email Notifications**.
 - The topic is shared. Pushes include shared task titles and due dates.
   Worker and member-only tasks are excluded. Team digests show counts only.
-  Daily summaries include up to ten tasks, weather and active warnings.
+  Daily summaries group up to ten tasks under **Overdue** and **Today** and include available weather and warnings.
+- Garden pushes show the plant, care instruction and local time on separate lines. For example, a watering check might look like this.
+
+  > **💧 Garden · Isaac**<br>
+  > Tomatoes · Greenhouse<br>
+  > Check soil and water if needed<br>
+  > 🕒 28.03.2027 · 08:00
 
 Anyone who knows an unprotected topic can read its messages. Use a protected
 topic for private data.
@@ -440,7 +451,7 @@ topic for private data.
 
 See [CI and self-hosted Renovate](docs/ci-renovate.md) for pull request checks and dependency updates.
 
-Full documentation is available in the **[Isaac Wiki](https://github.com/n0mad1k/isaac/wiki)**:
+For deployment, see the [Docker guide](docker/README.md) or [manual service setup](deploy/README.md). The following guides describe upstream Isaac and may differ from this fork.
 
 - [Installation Guide](https://github.com/n0mad1k/isaac/wiki/Installation) — Complete setup from scratch
 - [Remote Access](https://github.com/n0mad1k/isaac/wiki/Remote-Access) — Tailscale and Cloudflare Tunnel
@@ -454,8 +465,8 @@ Full documentation is available in the **[Isaac Wiki](https://github.com/n0mad1k
 
 | Component | Technology |
 |-----------|-----------|
-| Backend | Python, FastAPI, SQLite, SQLAlchemy |
-| Frontend | React 18, Vite, TailwindCSS, Recharts |
+| Backend | Python 3.15, FastAPI, SQLite, SQLAlchemy |
+| Frontend | React 19, Vite 8, Tailwind CSS 4, Recharts 3 (Node.js 26 for builds) |
 | Web Server | Nginx (reverse proxy + SSL) |
 | Calendar | Radicale (CalDAV server) |
 | AI | Claude, ChatGPT, or Ollama |
@@ -473,8 +484,8 @@ See [LICENSE](LICENSE) for details.
 
 ## Support
 
-- [GitHub Issues](https://github.com/n0mad1k/isaac/issues) — Bug reports and feature requests
-- [GitHub Wiki](https://github.com/n0mad1k/isaac/wiki) — Documentation
+- [GitHub Issues](https://github.com/schulsi/isaac/issues) — Bug reports and feature requests for this fork
+- [Upstream Wiki](https://github.com/n0mad1k/isaac/wiki) — Documentation
 
 ---
 

@@ -1,20 +1,20 @@
 # Isaac - Docker Deployment
 
-Run Isaac using Docker Compose. This is the easiest way to get started.
+Run these commands from a checkout of [schulsi/isaac](https://github.com/schulsi/isaac). The images use Python 3.15 and Node.js 26.
 
 ## Quick Start
 
 ```bash
 cd docker
 
-# Create your environment file
+# First installation only
 cp .env.example .env
-# Edit .env with your settings (at minimum, set SECRET_KEY)
+# Replace SECRET_KEY in .env with the output of openssl rand -hex 32
 
 # Build and start
 docker compose up -d --build
 
-# Open https://localhost in your browser (accept the self-signed cert warning)
+# Open https://localhost on the host (self-signed certificate)
 # Complete the setup wizard to create your admin account
 ```
 
@@ -48,44 +48,53 @@ See `.env.example` for all available options. Key settings:
 | `TIMEZONE` | No | Your timezone (default: Europe/Berlin) |
 | `LATITUDE` / `LONGITUDE` | No | Your location for weather/sunrise data |
 | `ISAAC_PORT` | No | HTTPS port for the web UI (default: 443) |
+| `NTFY_TOPIC` | No | Shared topic for reminders. Leave empty to disable push. |
+| `NTFY_SERVER` | No | Server base URL, defaults to `https://ntfy.sh` |
+| `NTFY_TOKEN` | No | Publish token for a protected topic |
+
+After editing `.env`, run `docker compose up -d` from this directory.
+See [ntfy setup and testing](../README.md#ntfy-push-notifications).
 
 ## Data Persistence
 
-All data is stored in Docker volumes:
-
-- **isaac-data** — Database, photos, uploads
-- **isaac-logs** — Application logs
-
-Data persists across container restarts and rebuilds.
+Compose mounts the database, uploaded files and any file-based encryption key
+in `/app/backend/data` and logs in `/app/backend/logs`. These volumes persist
+across rebuilds. Keep a separate protected copy of `docker/.env`.
 
 ### Backup
 
-```bash
-# Backup the database
-docker compose exec backend cp data/levi.db data/levi.db.backup
-docker compose cp backend:/app/backend/data/levi.db.backup ./backup-$(date +%Y%m%d).db
+From `docker/`, stop the application to avoid writes during the backup.
+The command uses the backend service's data volume, including its Compose
+project prefix. Store the resulting archive securely outside the checkout.
 
-# Backup the entire data volume
-docker run --rm -v isaac-data:/data -v $(pwd):/backup alpine tar czf /backup/isaac-data-$(date +%Y%m%d).tar.gz -C /data .
+```bash
+umask 077
+archive="$HOME/isaac-data-$(date +%Y%m%d-%H%M%S).tar.gz"
+docker compose stop && docker compose run --rm --no-deps -T backend tar -czf - -C /app/backend/data . > "$archive"
+docker compose up -d
+tar -tzf "$archive" | grep 'levi.db$'
 ```
 
 ### Restore
 
-```bash
-# Restore database from backup
-docker compose cp ./backup-20260224.db backend:/app/backend/data/levi.db
-docker compose restart backend
-```
-
-## Updating
+Use a fresh Compose project with an empty data volume and the matching
+`.env` file. Set `archive` to the path of the verified backup. Run from
+`docker/` and check your records before retiring the previous installation.
 
 ```bash
-cd docker
-git pull
-docker compose up -d --build
+docker compose build
+docker compose run --rm --no-deps -T backend tar -xzf - -C /app/backend/data < "$archive" && docker compose up -d
 ```
 
-The database auto-migrates on startup — no manual migration steps needed.
+### Updating
+
+Back up first and read the [backend compatibility notes](../backend/RESTORATION.md).
+From `docker/`, run the following commands.
+
+```bash
+git pull --ff-only && docker compose up -d --build
+docker compose ps
+```
 
 ## Stopping
 

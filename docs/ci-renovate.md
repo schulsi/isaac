@@ -8,19 +8,21 @@ not publish images, deploy to the server or need a Renovate token.
 
 | Check | What must pass |
 | --- | --- |
-| Backend | Python 3.11 and 3.15, Ruff, dependency installation, `pip check`, unit tests and application startup |
-| Frontend | Node 24, `npm ci`, ESLint, `npm test` and the production build |
+| Backend | Python 3.15, Ruff, dependency installation, `pip check`, unit tests and application startup |
+| Frontend | Node.js 26, `npm ci`, ESLint, `npm test` and the production build |
 | Docker Compose | Compose validation, both image builds, startup, the React entry point and the API health response through HTTPS and Nginx |
 
 The Compose job uses an ephemeral key and a loopback port on a fresh runner.
 It deletes its own volumes afterwards. Keep this job isolated from production.
-After the first successful run, the four job names can be selected as
+Ruff runs in the **Lint Python** step of **Backend**. ESLint runs in the
+**Lint JavaScript and JSX** step of **Frontend**. A lint failure fails its job.
+After the first successful run, the three job names can be selected as
 required status checks in a GitHub ruleset for `main`.
 
 ## Run lint checks locally
 
 Run these commands from the repository root with a Python 3.15 virtual
-environment active and Node 24 installed.
+environment active and Node.js 26 installed.
 
 ```sh
 (cd backend && python -m pip install -r requirements-lint.txt && ruff check .)
@@ -69,11 +71,12 @@ JSX and React hook usage. Unused variable checks are disabled in JSX files.
 
 ## Update policy
 
-Renovate discovers `backend/requirements.txt`, the frontend npm project and
+Renovate discovers backend requirements files, the frontend npm project and
 lockfile, both Dockerfiles and GitHub Actions. It groups minor and patch
 updates separately for Python, npm and Actions. Major updates need approval
 in the Dependency Dashboard before Renovate opens a PR. Up to five Renovate
-PRs can be open at a time. Automerge is disabled.
+PRs can be open at a time. Major updates to Vite and `@vitejs/plugin-react`
+share a group so Renovate can resolve their peer dependencies together. Automerge is disabled.
 
 To check the repository configuration with an installed Renovate CLI,
 run `renovate-config-validator --strict` from the repository root.

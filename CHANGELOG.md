@@ -1,6 +1,26 @@
 # Changelog
 
-All notable changes to Isaac will be documented in this file.
+## [Unreleased] – Changes in schulsi/isaac
+
+This fork uses upstream 1.96.3 as its starting point. The numbered entries below describe upstream releases.
+
+### Added
+
+- DWD municipal weather warnings, DWD ICON forecasts via Open-Meteo, German location defaults, metric displays and euro formatting.
+- Indoor seed batches with stage confirmations, hardening checks, outdoor bed placement and harvest history.
+- Planting and care reminders with per-planting delivery options and rain thresholds for outdoor watering.
+- Optional ntfy delivery with a Settings test, category controls, shared-task filtering and a daily summary grouped by due status.
+- GitHub Actions checks for Ruff, ESLint, tests, production builds and Docker Compose startup. Self-hosted Renovate groups related dependency updates.
+
+### Changed
+
+- Updated the backend runtime to Python 3.15 and the frontend build to Node.js 26, React 19, Vite 8 and Tailwind CSS 4.
+- Added category icons and clearer dates to push messages. Email delivery remains separately configurable.
+
+### Fixed
+
+- Recovered missing backend packages from the upstream development branch. See [recovery notes](backend/RESTORATION.md) for provenance and remaining limitations.
+- Restored the sale receipt action in the finance view and the settings refresh after team logo uploads.
 
 
 ## [1.96.3] - 2026-06-16
