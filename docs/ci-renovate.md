@@ -8,18 +8,18 @@ not publish images, deploy to the server or need a Renovate token.
 
 | Check | What must pass |
 | --- | --- |
-| Backend | Python 3.11, Ruff, dependency installation, `pip check`, unit tests and application startup |
+| Backend | Python 3.11 and 3.15, Ruff, dependency installation, `pip check`, unit tests and application startup |
 | Frontend | Node 24, `npm ci`, ESLint, `npm test` and the production build |
 | Docker Compose | Compose validation, both image builds, startup, the React entry point and the API health response through HTTPS and Nginx |
 
 The Compose job uses an ephemeral key and a loopback port on a fresh runner.
 It deletes its own volumes afterwards. Keep this job isolated from production.
-After the first successful run, the three job names can be selected as
+After the first successful run, the four job names can be selected as
 required status checks in a GitHub ruleset for `main`.
 
 ## Run lint checks locally
 
-Run these commands from the repository root with a Python 3.11 virtual
+Run these commands from the repository root with a Python 3.15 virtual
 environment active and Node 24 installed.
 
 ```sh
