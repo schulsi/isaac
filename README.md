@@ -438,6 +438,8 @@ topic for private data.
 
 ## Documentation
 
+See [CI and self-hosted Renovate](docs/ci-renovate.md) for pull request checks and dependency updates.
+
 Full documentation is available in the **[Isaac Wiki](https://github.com/n0mad1k/isaac/wiki)**:
 
 - [Installation Guide](https://github.com/n0mad1k/isaac/wiki/Installation) — Complete setup from scratch
