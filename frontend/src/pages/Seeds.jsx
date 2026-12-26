@@ -113,10 +113,17 @@ function EditableField({ label, value, onChange, type = 'text', options = null, 
 }
 
 // Seed Card component with inline editing
+function saveErrorMessage(error) {
+  const detail = error.response?.data?.detail
+  if (typeof detail === 'string') return detail
+  return 'Could not save this seed. Check your entries and try again.'
+}
+
 function SeedCard({ seed, categories, isExpanded, onToggle, onSave, onDelete, onRefresh }) {
   const [editData, setEditData] = useState(null)
   const [saving, setSaving] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [showPlantForm, setShowPlantForm] = useState(false)
   const [plantForm, setPlantForm] = useState({ date_sown: '', location: '', notes: '', planting_method: '', quantity: 1, farm_area_id: '' })
   const [planting, setPlanting] = useState(false)
@@ -157,8 +164,11 @@ function SeedCard({ seed, categories, isExpanded, onToggle, onSave, onDelete, on
   const handleSave = async () => {
     setSaving(true)
     try {
+      setSaveError('')
       await onSave(seed.id, editData)
       setIsEditing(false)
+    } catch (error) {
+      setSaveError(saveErrorMessage(error))
     } finally {
       setSaving(false)
     }
@@ -296,7 +306,7 @@ function SeedCard({ seed, categories, isExpanded, onToggle, onSave, onDelete, on
               </>
             ) : (
               <button
-                onClick={() => setIsEditing(true)}
+                onClick={() => { setSaveError(''); setIsEditing(true) }}
                 className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded text-sm text-white transition-colors flex items-center gap-1"
               >
                 <Pencil className="w-3 h-3" /> Edit
@@ -323,6 +333,7 @@ function SeedCard({ seed, categories, isExpanded, onToggle, onSave, onDelete, on
             </button>
           </div>
 
+          {isEditing && saveError && <p role="alert" className="text-sm text-red-500">{saveError}</p>}
           {/* Seed Photo */}
           {(seed.photo_path || isEditing) && (
             <div className="relative">
@@ -842,6 +853,7 @@ function Seeds() {
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
+  const [addError, setAddError] = useState('')
   const [expandedSeed, setExpandedSeed] = useState(null)
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
@@ -890,14 +902,9 @@ function Seeds() {
   }, [search, categoryFilter])
 
   const handleSave = async (id, data) => {
-    try {
-      await updateSeed(id, data)
-      await fetchSeeds()
-      await fetchStats()
-    } catch (error) {
-      console.error('Failed to save seed:', error)
-      alert('Failed to save seed.')
-    }
+    await updateSeed(id, data)
+    await fetchSeeds()
+    await fetchStats()
   }
 
   const handleDelete = async (id) => {
@@ -965,8 +972,7 @@ function Seeds() {
       fetchSeeds()
       fetchStats()
     } catch (error) {
-      console.error('Failed to add seed:', error)
-      alert('Failed to add seed. It may already exist.')
+      setAddError(saveErrorMessage(error))
     }
   }
 
@@ -988,7 +994,7 @@ function Seeds() {
         </h1>
         <MottoDisplay />
         <button
-          onClick={() => setShowForm(true)}
+          onClick={() => { setAddError(''); setShowForm(true) }}
           className="flex-shrink-0 flex items-center gap-2 px-4 py-2 bg-farm-green hover:bg-farm-green-light text-white rounded-lg transition-colors"
         >
           <Plus className="w-5 h-5" />
@@ -1222,6 +1228,7 @@ function Seeds() {
                 </label>
               </div>
 
+              {addError && <p role="alert" className="text-sm text-red-500">{addError}</p>}
               {/* Actions */}
               <div className="flex gap-3 pt-4 border-t border-subtle">
                 <button

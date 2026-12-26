@@ -65,6 +65,18 @@ def smoke_test():
             assert client.get("/seeds/").json() == []
         seed = client.post("/seeds/", json=preview.json()[0]["fields"]).json()
         assert client.get(f"/seeds/{seed['id']}/").json()["indoor_start"] == "8 weeks before last frost"
+        other = client.post("/seeds/", json={"name": "Erdnuss"}).json()
+        seed_url = f"/seeds/{seed['id']}/"
+        assert client.post("/seeds/", json={"name": "Erdnuss"}).status_code == 409
+        conflict = client.patch(seed_url, json={"name": "Erdnuss", "variety": "Test"})
+        assert conflict.status_code == 409 and "Erdnuss" in conflict.json()["detail"]
+        unchanged = client.get(seed_url).json()
+        assert unchanged["name"] == "Sweet pepper" and unchanged["variety"] is None
+        assert client.delete(f"/seeds/{other['id']}/").is_success
+        removed = client.patch(seed_url, json={"name": "Erdnuss"})
+        assert removed.status_code == 409 and "removed" in removed.json()["detail"]
+        assert client.patch(seed_url, json={"name": "Sweet pepper"}).is_success
+        assert client.patch(seed_url, json={"name": None}).status_code == 422
         plan = {"seed_id": seed["id"], "count": 5, "start_date": "2021-02-01",
                 "outdoor_date": "2021-05-20", "location": "Kitchen", "channel": "off"}
         batch = client.post("/garden/batches/", json=plan)

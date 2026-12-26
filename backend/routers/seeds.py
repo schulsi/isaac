@@ -5,6 +5,7 @@ Seed Catalog API Routes
 from fastapi import APIRouter, Depends, HTTPException, Query, File, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select, or_
 from typing import List, Optional
 from datetime import datetime
@@ -314,6 +315,25 @@ async def list_seeds(
     return result.scalars().all()
 
 
+async def _save_seed(db: AsyncSession, seed: Seed):
+    # The unique constraint also covers removed seeds and concurrent writes.
+    name = seed.name
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "UNIQUE constraint failed: seeds.name" not in str(exc.orig):
+            raise
+        active = await db.scalar(select(Seed.is_active).where(Seed.name == name))
+        owner = "A removed seed" if active is False else "Another seed"
+        raise HTTPException(
+            status_code=409,
+            detail=f'{owner} already uses the name “{name}”. Choose a different name, for example by adding the variety.',
+        ) from None
+    await db.refresh(seed)
+    return seed
+
+
 @router.post("/", response_model=SeedResponse)
 async def create_seed(
     seed: SeedCreate,
@@ -321,16 +341,9 @@ async def create_seed(
     user: User = Depends(require_create("seeds"))
 ):
     """Add a new seed to the catalog"""
-    # Check if seed already exists
-    result = await db.execute(select(Seed).where(Seed.name == seed.name))
-    if result.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail="Seed with this name already exists")
-
     db_seed = Seed(**seed.model_dump())
     db.add(db_seed)
-    await db.commit()
-    await db.refresh(db_seed)
-    return db_seed
+    return await _save_seed(db, db_seed)
 
 
 @router.get("/categories/")
@@ -397,13 +410,13 @@ async def update_seed(
     if not seed:
         raise HTTPException(status_code=404, detail="Seed not found")
 
+    if "name" in updates.model_fields_set and updates.name is None:
+        raise HTTPException(status_code=422, detail="A seed name is required.")
     for field, value in updates.model_dump(exclude_unset=True).items():
         setattr(seed, field, value)
 
     seed.updated_at = datetime.utcnow()
-    await db.commit()
-    await db.refresh(seed)
-    return seed
+    return await _save_seed(db, seed)
 
 
 @router.delete("/{seed_id}/")
