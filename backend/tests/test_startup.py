@@ -91,10 +91,17 @@ def smoke_test():
         assert created.is_success, created.text
         bed = created.json()
         assert (bed["rows"], bed["cols"]) == (8, 4)
-        plan.update(reservation_bed_id=bed["id"], reserve_count=3)
         batch = client.post("/garden/batches/", json=plan)
         assert batch.is_success, batch.text
+        current = client.get("/garden/batches/").json()["batches"][0]
+        path = f"/garden/batches/{current['id']}/"
+        reserve = {**current, "action": "edit", "when": current["start_date"],
+                   "reservation_bed_id": bed["id"], "reserve_count": 3, "first_cell": [5, 2]}
+        assert client.patch(path, json={**reserve, "first_cell": [8, 0]}).status_code == 409
+        saved = client.patch(path, json=reserve)
+        assert saved.is_success and saved.json()["stage"] == "planned", saved.text
         cells = client.get("/garden/beds/").json()[0]["plantings"]
+        assert any((p["grid_row"], p["grid_col"]) == (5, 2) for p in cells)
         assert len(cells) == 3 and all(p["reserved"] and p["planted_date"] == "2021-05-20" for p in cells)
         moved = client.patch(f"/garden/beds/{bed['id']}/plantings/{cells[0]['id']}/", json={"grid_row": 4})
         assert moved.is_success and moved.json()["grid_row"] == 4, moved.text

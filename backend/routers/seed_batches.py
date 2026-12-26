@@ -50,6 +50,7 @@ class BatchCreate(BatchSettings):
 
 
 class BatchChange(BatchSettings):
+    first_cell: Optional[tuple[int, int]] = None
     revision: int
     action: Literal["advance", "edit", "pick", "finish"]
     when: date
@@ -136,7 +137,7 @@ async def sync_reservation(db, event, batch, data):
     if data.reserve_count:
         data.reserve_count = count
     await allocate_batch(db, event, data.reservation_bed_id, count, data.outdoor_date,
-                         data.bed_until, reserved=True)
+                         data.bed_until, reserved=True, first_cell=getattr(data, "first_cell", None))
 
 
 async def place_in_bed(db, event, batch, data):
@@ -164,6 +165,11 @@ async def change_batch(batch_id: int, data: BatchChange, db: AsyncSession = Depe
     event = await db.get(PlantingEvent, batch_id, populate_existing=True)
     batch = dict(event.batch)
     previous = batch["stage"]
+    if data.first_cell is not None and (
+        data.action != "edit" or not data.reservation_bed_id or batch.get("reservation_bed_id")
+        or previous in ("outdoor", "harvesting", "finished")
+    ):
+        raise HTTPException(409, "Choose an indoor batch without an existing reservation.")
     if previous == "finished":
         raise HTTPException(409, "This batch has ended.")
     if data.action == "pick" and previous != "harvesting":

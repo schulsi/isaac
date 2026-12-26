@@ -103,7 +103,12 @@ and outdoor growth through first harvest. Use the year arrows to compare
 batches. Peak indoor demand counts overlapping batches at each location,
 assuming one place per plant. Confirmations update the estimates.
 
-Choose **Reserve outdoor space** when creating or editing a batch. You can
+In **Layout**, click a free cell or **Add Plant**, then **From indoor batch**.
+Select an unreserved indoor batch, confirm its outdoor date and choose how
+many places to reserve. A clicked cell gets the first plant. Isaac assigns
+the rest to free cells and opens the plan on the outdoor date.
+
+You can also choose **Reserve outdoor space** when creating or editing a batch. You can
 reserve fewer places than you sow. In **Layout**, select **Show** beside the
 reservation and move the blue cells to plan the exact positions. At transplanting,
 confirm the bed and count. Isaac reuses reserved cells in the same bed first,

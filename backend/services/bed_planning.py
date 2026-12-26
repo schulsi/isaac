@@ -53,7 +53,7 @@ def check_placement(bed, row, col, start, end, exclude=None):
         raise HTTPException(409, "This cell is occupied during the selected dates. Choose a free cell or change the dates.")
 
 
-async def allocate_batch(db, event, bed_id, count, start, end, *, reserved, harvest=None):
+async def allocate_batch(db, event, bed_id, count, start, end, *, reserved, harvest=None, first_cell=None):
     """Reuse exact reserved positions first, even after a manual move."""
     await db.flush()
     previous = (await db.scalars(select(BedPlanting).where(
@@ -71,6 +71,9 @@ async def allocate_batch(db, event, bed_id, count, start, end, *, reserved, harv
     taken = {(p.grid_row, p.grid_col) for p in bed.plantings
              if p.is_active and p.batch_id != event.id and overlaps(p, start, end)}
     preferred = [(p.grid_row, p.grid_col) for p in previous if p.bed_id == bed_id][:count]
+    if first_cell is not None:
+        check_cell(bed, *first_cell)
+        preferred = [first_cell]
     if taken.intersection(preferred):
         raise HTTPException(409, "A reserved cell is unavailable on these dates. Move the reservation or change dates.")
     taken.update(preferred)

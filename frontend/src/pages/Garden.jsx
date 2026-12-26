@@ -1,3 +1,4 @@
+import BatchReservation from '../components/BatchReservation'
 import { GardenMap, BedEditor, BedDetail, Advice } from '../components/BedPlan'
 import React, { useState, useEffect, useRef } from 'react'
 import {
@@ -17,7 +18,7 @@ import {
   uploadJournalPhoto, getJournalPhotoUrl,
   getCompanionChart,
   getGardenBeds, createGardenBed, updateGardenBed, deleteGardenBed,
-  addBedPlanting, removeBedPlanting, moveBedPlanting,
+  changeSeedBatch, addBedPlanting, removeBedPlanting, moveBedPlanting,
   getPlants
 } from '../services/api'
 import { useSettings } from '../contexts/SettingsContext'
@@ -1088,10 +1089,14 @@ function LayoutTab({ showBatches }) {
   const gridRows = selectedBed?.rows, gridCols = selectedBed?.cols
   const select = bed => { setSelected(bed.id); setError('') }
 
-  const openPlanting = (row = 0, col = 0, existing = null) => {
+  const [fromBatch, setFromBatch] = useState(false)
+  const [firstCell, setFirstCell] = useState(null)
+  const openPlanting = (row, col, existing = null) => {
+    setFromBatch(false)
+    setFirstCell(row == null ? null : [row, col])
     setError('')
     setPlantingForm({
-      seed_id: '', plant_id: '', grid_row: row, grid_col: col, ...existing,
+      seed_id: '', plant_id: '', grid_row: row ?? 0, grid_col: col ?? 0, ...existing,
       planted_date: existing?.planted_date || date,
     })
     setShowAddPlanting(true)
@@ -1160,8 +1165,22 @@ function LayoutTab({ showBatches }) {
       {/* Add Planting Modal */}
       {showAddPlanting && selectedBed && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowAddPlanting(false)}>
-          <form onSubmit={e => { e.preventDefault(); handleAddPlanting() }} className="max-h-[90dvh] overflow-y-auto bg-surface rounded-lg p-4 sm:p-6 w-full max-w-[95vw] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[90dvh] overflow-y-auto bg-surface rounded-lg p-4 sm:p-6 w-full max-w-[95vw] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-semibold text-primary mb-4">{plantingForm.id ? 'Edit Planting' : 'Add Plant'}</h3>
+            {!plantingForm.id && <button type="button" disabled={saving} className="mb-3 text-sm text-sky-500"
+              onClick={() => { setError(''); setFromBatch(!fromBatch) }}>
+              {fromBatch ? '← Choose seed or plant' : 'From indoor batch'}
+            </button>}
+            {fromBatch ? <>
+              <BatchReservation bed={selectedBed} cell={firstCell} saving={saving}
+                cancel={() => setShowAddPlanting(false)}
+                reserve={(id, data) => save(async () => {
+                  await changeSeedBatch(id, data)
+                  setDate(data.outdoor_date)
+                  setShowAddPlanting(false)
+                })} />
+              {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
+            </> : <form onSubmit={e => { e.preventDefault(); handleAddPlanting() }}>
             <div className="space-y-3">
               <div>
                 <label className="block text-sm text-secondary mb-1">Seed</label>
@@ -1213,7 +1232,8 @@ function LayoutTab({ showBatches }) {
               <button type="submit" disabled={saving || (!plantingForm.seed_id && !plantingForm.plant_id)} className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white py-2 rounded font-medium">{plantingForm.id ? 'Save Changes' : 'Add to Bed'}</button>
               <button type="button" onClick={() => setShowAddPlanting(false)} className="px-4 bg-surface-hover hover:bg-surface-soft text-primary py-2 rounded">Cancel</button>
             </div>
-          </form>
+            </form>}
+          </div>
         </div>
       )}
     </div>
