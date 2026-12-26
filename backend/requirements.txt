@@ -33,7 +33,7 @@ pytz==2026.6
 astral==3.2  # Accurate sunrise/sunset/twilight calculations
 
 # Environment/Config
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 pydantic==2.14.4
 pydantic-settings==2.16.4
 
