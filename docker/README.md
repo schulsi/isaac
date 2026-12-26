@@ -33,8 +33,8 @@ If the service is unavailable, consult [DWD](https://www.dwd.de/warnungen)
 directly. A configured Ambient Weather station still supplies local readings.
 
 The UI converts weather, animal weights, garden beds and vehicle distances
-to metric units. The API retains the original units. Beds and odometers
-round to whole inches and miles in storage. Monetary amounts display in
+to metric units. The API retains the original units. New bed layouts retain centimetres alongside the legacy inch fields.
+Odometers round to whole miles in storage. Monetary amounts display in
 euros without exchange-rate conversion. Adjust the example frost dates
 (15 May and 15 October) and hardiness zone to match your garden.
 

@@ -98,12 +98,34 @@ Morning and evening checks during hardening use the local DWD ICON forecast
 when available. Frost dates and forecasts are guidance, and Isaac never
 moves a batch automatically.
 
-At transplanting, choose a bed and count. Isaac assigns the first free cells,
-one per plant. Only this count continues in the batch. Use separate batches
+The nursery calendar shows sowing, germination, indoor growth, hardening
+and outdoor growth through first harvest. Use the year arrows to compare
+batches. Peak indoor demand counts overlapping batches at each location,
+assuming one place per plant. Confirmations update the estimates.
+
+Choose **Reserve outdoor space** when creating or editing a batch. You can
+reserve fewer places than you sow. In **Layout**, select **Show** beside the
+reservation and move the blue cells to plan the exact positions. At transplanting,
+confirm the bed and count. Isaac reuses reserved cells in the same bed first,
+releasing surplus cells and filling any additional places from available space.
+Only the transplanted count continues in the batch. Use separate batches
 for plants going to different beds. Rain skipping becomes available outdoors.
 Record additional harvests with notes. **Finish batch** stops reminders,
 releases the cells and archives the linked plant while preserving the journal
 and history.
+
+#### Plan beds through the seasons
+
+Open **Garden → Layout → New Bed**. Enter bed dimensions and separate row
+and plant spacings in centimetres. The overview uses a 50 cm grid. Drag
+beds into place or edit their offsets. Existing beds may initially overlap.
+The detail grid uses larger tap targets and shows one place per cell.
+
+- Choose a month to see the crops planned for that month. Set the exact date to inspect a succession. Monthly counts include each cell used at any point in that month once.
+- Choose an empty cell, a crop and a planting date. **Suggest a spot** ranks available cells using spacing, nearby companion plants and the previous year's crop family where known. Amber warnings are advisory. The local companion chart and name mappings cover a limited set of crops.
+- Drag a crop inside the bed, or tap it and then a free cell. The server checks the entire planned interval. Dates are inclusive. A second crop can start the day after the last day in bed.
+- The last day in bed is independent of the first harvest. Leave it empty for ongoing use. For ordinary plantings it ends reminders. For indoor batches it ends the space reservation only. Confirm **Finish batch** to end care.
+- Keep completed plantings with an end date for rotation history. Removing an ordinary planting deletes it from the plan.
 
 #### Planting and care reminders
 

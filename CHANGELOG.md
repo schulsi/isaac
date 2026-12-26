@@ -6,6 +6,7 @@ This fork uses upstream 1.96.3 as its starting point. The numbered entries below
 
 ### Added
 
+- Scaled bed map, monthly occupancy, drag and drop, crop spacing and rotation advice, indoor timelines, peak space estimates and transplant reservations.
 - Optional [MQTT subscriber](docs/mqtt.md) with an admin topic monitor, automatic reconnection and weather observations from a dedicated topic.
 - Optional Permapeople search for plants and seeds, selective field import with source attribution, companion previews and frost-based sowing suggestions.
 - DWD municipal weather warnings, DWD ICON forecasts via Open-Meteo, German location defaults, metric displays and euro formatting.

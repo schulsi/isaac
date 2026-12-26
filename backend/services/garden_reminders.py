@@ -120,6 +120,8 @@ async def send_garden_reminders(db, now):
         if not channels:
             continue
         event = isinstance(item, PlantingEvent)
+        if not event and item.occupied_until and now.date() > item.occupied_until:
+            continue
         start = item.start_date if event else item.planted_date
         batch = item.batch if event else None
         if batch:

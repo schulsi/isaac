@@ -1,3 +1,4 @@
+import { GardenMap, BedEditor, BedDetail, Advice } from '../components/BedPlan'
 import React, { useState, useEffect, useRef } from 'react'
 import {
   Leaf, Sprout, LayoutDashboard, Calendar, Droplets, Sun, Snowflake, Pencil, X, Plus, Check,
@@ -14,7 +15,7 @@ import {
   createSuccessionPlanting, deleteSuccessionGroup, getSeeds,
   getJournalEntries, createJournalEntry, updateJournalEntry, deleteJournalEntry,
   uploadJournalPhoto, getJournalPhotoUrl,
-  getCompanionChart, getCompanions,
+  getCompanionChart,
   getGardenBeds, createGardenBed, updateGardenBed, deleteGardenBed,
   addBedPlanting, removeBedPlanting, moveBedPlanting,
   getPlants
@@ -1072,315 +1073,99 @@ function LayoutTab({ showBatches }) {
   const { getTodayISO } = useSettings()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const today = getTodayISO()
+  const [date, setDate] = useState(today)
+  const [beds, setBeds] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [editor, setEditor] = useState(null)
+  const [selected, setSelected] = useState(null)
+  const [seedList, setSeedList] = useState([])
+  const [plantList, setPlantList] = useState([])
+  const [showAddPlanting, setShowAddPlanting] = useState(false)
+  const [plantingForm, setPlantingForm] = useState({})
+  const [chart, setChart] = useState({})
+  const selectedBed = beds.find(b => b.id === selected) || beds[0]
+  const gridRows = selectedBed?.rows, gridCols = selectedBed?.cols
+  const select = bed => { setSelected(bed.id); setError('') }
+
   const openPlanting = (row = 0, col = 0, existing = null) => {
     setError('')
     setPlantingForm({
       seed_id: '', plant_id: '', grid_row: row, grid_col: col, ...existing,
-      planted_date: existing?.planted_date || getTodayISO(),
+      planted_date: existing?.planted_date || date,
     })
     setShowAddPlanting(true)
   }
-  const [beds, setBeds] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [showAddBed, setShowAddBed] = useState(false)
-  const [bedForm, setBedForm] = useState({ name: '', bed_type: 'raised_bed', width_cm: 120, length_cm: 240 })
-  const [selectedBed, setSelectedBed] = useState(null)
-  const [seedList, setSeedList] = useState([])
-  const [plantList, setPlantList] = useState([])
-  const [showAddPlanting, setShowAddPlanting] = useState(false)
-  const [plantingForm, setPlantingForm] = useState({ seed_id: '', plant_id: '', grid_row: 0, grid_col: 0 })
-  const [companions, setCompanions] = useState(null)
-
-  useEffect(() => { loadData() }, [])
-
-  const loadData = async () => {
-    try {
-      const [bedsRes, seedsRes, plantsRes] = await Promise.all([
-        getGardenBeds(), getSeeds(), getPlants(),
-      ])
-      setBeds(bedsRes.data)
-      setSeedList(seedsRes.data)
-      setPlantList(plantsRes.data)
-    } catch (err) {
-      console.error('Failed to load garden beds:', err)
-    } finally {
-      setLoading(false)
-    }
+  async function reload() {
+    const res = await getGardenBeds()
+    setBeds(res.data)
   }
+  useEffect(() => {
+    reload().catch(e=>setError(saveError(e))).finally(()=>setLoading(false))
+    getSeeds({ limit: 500 }).then(res=>setSeedList(res.data)).catch(e=>setError(saveError(e)))
+    getPlants().then(res=>setPlantList(res.data)).catch(e=>setError(saveError(e)))
+    getCompanionChart().then(res=>setChart(res.data)).catch(e=>setError(saveError(e)))
+  }, [])
 
-  const handleCreateBed = async () => {
-    if (!bedForm.name.trim()) return
-    try {
-      await createGardenBed({ name: bedForm.name, bed_type: bedForm.bed_type, width_inches: Math.round(bedForm.width_cm / 2.54), length_inches: Math.round(bedForm.length_cm / 2.54) })
-      setShowAddBed(false)
-      setBedForm({ name: '', bed_type: 'raised_bed', width_cm: 120, length_cm: 240 })
-      loadData()
-    } catch (err) { console.error('Failed to create bed:', err) }
-  }
-
-  const handleDeleteBed = async (id) => {
-    if (!confirm('Delete this garden bed?')) return
-    try {
-      await deleteGardenBed(id)
-      if (selectedBed?.id === id) setSelectedBed(null)
-      loadData()
-    } catch (err) { window.alert(saveError(err)) }
-  }
-
-  const handleAddPlanting = async () => {
-    if (saving || !selectedBed || (!plantingForm.seed_id && !plantingForm.plant_id)) return
+  async function save(change) {
+    if (saving) return false
     setSaving(true)
     setError('')
     try {
-      const { id, grid_row, grid_col, planted_date, care_plan, seed_id, plant_id } = plantingForm
-      const data = { grid_row, grid_col, planted_date, care_plan }
-      if (id) {
-        await moveBedPlanting(selectedBed.id, id, data)
-      } else {
-        await addBedPlanting(selectedBed.id, { ...data, seed_id: Number(seed_id) || null, plant_id: Number(plant_id) || null })
-      }
-      setShowAddPlanting(false)
-      setPlantingForm({ seed_id: '', plant_id: '', grid_row: 0, grid_col: 0 })
-      loadData()
-    } catch (err) {
-      setError(saveError(err))
-    } finally { setSaving(false) }
+      await change()
+      await reload()
+      return true
+    } catch (e) { setError(saveError(e)); return false }
+    finally { setSaving(false) }
   }
-
-  const handleRemovePlanting = async (plantingId) => {
-    if (!selectedBed) return
-    try {
-      await removeBedPlanting(selectedBed.id, plantingId)
-      loadData()
-    } catch (err) { console.error('Failed to remove planting:', err) }
-  }
-
-  // Load companion data when a planting is focused
-  const checkCompanion = async (plantName) => {
-    try {
-      const res = await getCompanions(plantName)
-      setCompanions(res.data)
-    } catch { setCompanions(null) }
-  }
-
-  // Refresh selectedBed from updated beds
-  useEffect(() => {
-    if (selectedBed) {
-      const updated = beds.find(b => b.id === selectedBed.id)
-      if (updated) setSelectedBed(updated)
-    }
-  }, [beds])
-
-  if (loading) {
-    return <div className="flex justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-400"></div></div>
-  }
-
-  const currentBed = selectedBed ? beds.find(b => b.id === selectedBed.id) : null
-  const gridRows = currentBed ? Math.max(1, Math.floor(currentBed.length_inches / (currentBed.plant_spacing_inches || 12))) : 0
-  const gridCols = currentBed ? Math.max(1, Math.floor(currentBed.width_inches / (currentBed.plant_spacing_inches || 12))) : 0
-
+  const saveBed = form => save(async () => {
+    const {id, name, bed_type, width, length, row, column, x_position, y_position} = form
+    const data = {name:name.trim(),bed_type,x_position,y_position,layout_cm:{width,length,row,column}}
+    const res = id ? await updateGardenBed(id,data) : await createGardenBed(data)
+    select(res.data)
+    setEditor(null)
+  })
+  const handleAddPlanting = () => save(async () => {
+    const {id,grid_row,grid_col,planted_date,occupied_until,care_plan,seed_id,plant_id} = plantingForm
+    const data = {grid_row,grid_col,planted_date,spacing_cm:plantingForm.spacing_cm || null,occupied_until:occupied_until || null,care_plan}
+    if (id) await moveBedPlanting(selectedBed.id,id,data)
+    else await addBedPlanting(selectedBed.id,{...data,seed_id:Number(seed_id)||null,plant_id:Number(plant_id)||null})
+    if (planted_date) setDate(planted_date)
+    setShowAddPlanting(false)
+  })
+  if (loading) return <p>Loading beds…</p>
   return (
-    <div className="space-y-4">
-      {/* Bed list header */}
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-white">Garden Beds ({beds.length})</h3>
-        <button onClick={() => setShowAddBed(true)} className="px-3 py-1.5 bg-green-600 hover:bg-green-700 rounded text-sm text-white flex items-center gap-1">
-          <Plus className="w-4 h-4" /> New Bed
-        </button>
+    <div className="space-y-4 text-primary">
+      <div className="flex items-center gap-2 flex-wrap">
+        <h3 className="font-semibold text-lg mr-auto">Garden beds ({beds.length})</h3>
+        <button className="px-3 py-2 rounded-lg text-sm bg-surface-soft" onClick={showBatches}>Reserve for indoor starts →</button>
+        <button onClick={()=>{
+          setError('')
+          setEditor({name:'',bed_type:'raised_bed',width:120,length:240,row:30,column:30,
+            x_position:beds.length ? Math.max(...beds.map(b=>b.x_position+b.layout_cm.width))+40 : 0,y_position:0})
+        }} className="px-3 py-2 rounded-lg text-sm text-white bg-green-700">+ New Bed</button>
       </div>
-
-      {beds.length === 0 ? (
-        <div className="text-center py-12 text-muted">
-          <Grid3X3 className="w-12 h-12 mx-auto mb-3 text-muted" />
-          <p>No garden beds yet</p>
-          <p className="text-sm mt-1">Create beds to plan what goes where</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Bed cards */}
-          <div className="lg:col-span-1 space-y-2 max-h-[600px] overflow-y-auto">
-            {beds.map(bed => {
-              const typeInfo = BED_TYPES.find(t => t.value === bed.bed_type) || BED_TYPES[0]
-              const isSelected = selectedBed?.id === bed.id
-              return (
-                <div
-                  key={bed.id}
-                  onClick={() => setSelectedBed(bed)}
-                  className={`p-3 rounded-lg cursor-pointer transition-colors border ${
-                    isSelected ? 'border-green-500 bg-surface' : 'border-subtle/50 bg-surface/40 hover:bg-surface/60'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-medium text-white text-sm">{bed.name}</div>
-                      <div className="text-xs text-muted">{typeInfo.label} - {Math.round(bed.width_inches * 2.54)} × {Math.round(bed.length_inches * 2.54)} cm</div>
-                      <div className="text-xs text-muted">{bed.plantings?.length || 0} plantings</div>
-                    </div>
-                    <button onClick={(e) => { e.stopPropagation(); handleDeleteBed(bed.id) }} className="text-red-400 hover:text-red-300 p-1">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Bed detail / grid view */}
-          <div className="lg:col-span-2">
-            {currentBed ? (
-              <div className="bg-surface/30 rounded-lg p-4 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="text-lg font-medium text-white">{currentBed.name}</h4>
-                    <p className="text-sm text-muted">{Math.round(currentBed.width_inches * 2.54)} × {Math.round(currentBed.length_inches * 2.54)} cm - {gridCols} cols x {gridRows} rows ({Math.round((currentBed.plant_spacing_inches || 12) * 2.54)} cm spacing)</p>
-                  </div>
-                  <button onClick={() => openPlanting()} className="px-3 py-1.5 bg-green-600/80 hover:bg-green-600 rounded text-sm text-white flex items-center gap-1">
-                    <Plus className="w-3 h-3" /> Add Plant
-                  </button>
-                </div>
-
-                {/* Grid visualization */}
-                <div className="overflow-x-auto">
-                  <div className="inline-grid gap-1 p-2 bg-amber-950/30 rounded-lg border border-amber-800/30" style={{ gridTemplateColumns: `repeat(${gridCols}, 2.5rem)` }}>
-                    {Array.from({ length: gridRows * gridCols }, (_, idx) => {
-                      const row = Math.floor(idx / gridCols)
-                      const col = idx % gridCols
-                      const planting = currentBed.plantings?.find(p => p.grid_row === row && p.grid_col === col)
-                      const name = planting?.seed_name || planting?.plant_name || null
-
-                      return (
-                        <div
-                          key={idx}
-                          className={`w-10 h-10 rounded flex items-center justify-center text-xs cursor-pointer transition-colors ${
-                            planting
-                              ? 'bg-green-700/60 hover:bg-green-600/60 text-white'
-                              : 'bg-surface/50 hover:bg-surface-soft/50 text-muted'
-                          }`}
-                          title={planting ? `${name} (${row},${col})` : `Empty (${row},${col})`}
-                          onClick={() => {
-                            if (planting?.batch_id) showBatches()
-                            else if (planting) {
-                              if (confirm(`Remove ${name}?`)) handleRemovePlanting(planting.id)
-                            } else {
-                              openPlanting(row, col)
-                            }
-                          }}
-                          onMouseEnter={() => { if (name) checkCompanion(name) }}
-                        >
-                          {name ? name.substring(0, 2).toUpperCase() : ''}
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                {/* Plantings list */}
-                {currentBed.plantings && currentBed.plantings.length > 0 && (
-                  <div>
-                    <h5 className="text-sm font-medium text-muted mb-2">Planted in this bed</h5>
-                    <div className="flex flex-wrap gap-2">
-                      {currentBed.plantings.filter((p, i, all) => !p.batch_id || i === all.findIndex(x => x.batch_id === p.batch_id)).map(p => p.batch_id ? (
-                        <button key={p.id} onClick={showBatches} className="text-sm text-green-400">
-                          {p.seed_name} · Batch #{p.batch_id} × {currentBed.plantings.filter(x => x.batch_id === p.batch_id).length} →
-                        </button>
-                      ) : (
-                        <div key={p.id} className="flex items-center gap-1 bg-surface-soft/50 rounded-full px-3 py-1 text-sm">
-                          <button className="text-left" title="Edit planting and reminders" onClick={() => openPlanting(0, 0, p)}>
-                            {p.seed_name || p.plant_name} <Pencil className="inline w-3 h-3" />
-                            <CareSummary plan={p.care_plan} date={p.planted_date} />
-                          </button>
-                          <span className="text-muted text-xs">({p.grid_row},{p.grid_col})</span>
-                          <button onClick={() => handleRemovePlanting(p.id)} className="text-red-400 hover:text-red-300 ml-1">
-                            <X className="w-3 h-3" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Companion info */}
-                {companions && (
-                  <div className="bg-surface/50 rounded-lg p-3">
-                    <h5 className="text-sm font-medium text-muted mb-2">Companion Info</h5>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {companions.companions?.length > 0 && (
-                        <div>
-                          <span className="text-xs text-green-400">Good with:</span>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {companions.companions.map(c => (
-                              <span key={c} className="text-xs bg-green-900/30 text-green-300 px-2 py-0.5 rounded-full">{c}</span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {companions.antagonists?.length > 0 && (
-                        <div>
-                          <span className="text-xs text-red-400">Keep away from:</span>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {companions.antagonists.map(a => (
-                              <span key={a} className="text-xs bg-red-900/30 text-red-300 px-2 py-0.5 rounded-full">{a}</span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="text-center py-12 text-muted bg-surface/20 rounded-lg">
-                <p>Select a bed to view and manage plantings</p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Add Bed Modal */}
-      {showAddBed && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowAddBed(false)}>
-          <div className="bg-surface rounded-lg p-4 sm:p-6 w-full max-w-[95vw] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold text-white mb-4">New Garden Bed</h3>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-sm text-secondary mb-1">Name</label>
-                <input type="text" value={bedForm.name} onChange={(e) => setBedForm({ ...bedForm, name: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" placeholder="e.g., Raised Bed A" />
-              </div>
-              <div>
-                <label className="block text-sm text-secondary mb-1">Type</label>
-                <select value={bedForm.bed_type} onChange={(e) => setBedForm({ ...bedForm, bed_type: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
-                  {BED_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm text-secondary mb-1">Width (cm)</label>
-                  <input type="number" value={bedForm.width_cm} onChange={(e) => setBedForm({ ...bedForm, width_cm: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
-                </div>
-                <div>
-                  <label className="block text-sm text-secondary mb-1">Length (cm)</label>
-                  <input type="number" value={bedForm.length_cm} onChange={(e) => setBedForm({ ...bedForm, length_cm: e.target.value })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
-                </div>
-              </div>
-            </div>
-            <div className="flex gap-2 mt-4">
-              <button onClick={handleCreateBed} disabled={!bedForm.name.trim()} className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white py-2 rounded font-medium">Create Bed</button>
-              <button onClick={() => setShowAddBed(false)} className="px-4 bg-surface-hover hover:bg-surface-soft text-white py-2 rounded">Cancel</button>
-            </div>
-          </div>
-        </div>
-      )}
-
+      {error && !editor && !showAddPlanting && <p role="alert" className="text-red-500">{error}</p>}
+      {!selectedBed ? <p className="text-muted text-center py-10">Create a bed to plan your season.</p> : <>
+        <GardenMap beds={beds} selected={selectedBed} select={select} date={date}
+          position={(b,x_position,y_position)=>save(()=>updateGardenBed(b.id,{x_position,y_position}))}/>
+        <BedDetail key={selectedBed.id+'-'+date} bed={selectedBed} date={date} setDate={setDate} today={today}
+          chart={chart} showBatches={showBatches} open={openPlanting}
+          edit={()=>{setError(''); setEditor({...selectedBed,...selectedBed.layout_cm})}}
+          remove={()=>{if(confirm('Delete this garden bed?')) save(()=>deleteGardenBed(selectedBed.id))}}
+          removePlant={id=>{if(confirm('Remove this planting and its reminders?')) save(()=>removeBedPlanting(selectedBed.id,id))}}
+          move={(id,grid_row,grid_col)=>save(()=>moveBedPlanting(selectedBed.id,id,{grid_row,grid_col}))}/>
+      </>}
+      {editor && <BedEditor initial={editor} close={()=>{setEditor(null); setError('')}} save={saveBed} error={error} saving={saving} types={BED_TYPES}/>}
       {/* Add Planting Modal */}
       {showAddPlanting && selectedBed && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowAddPlanting(false)}>
           <form onSubmit={e => { e.preventDefault(); handleAddPlanting() }} className="max-h-[90dvh] overflow-y-auto bg-surface rounded-lg p-4 sm:p-6 w-full max-w-[95vw] sm:max-w-md" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold text-white mb-4">{plantingForm.id ? 'Edit Planting' : 'Add Plant'}</h3>
+            <h3 className="text-lg font-semibold text-primary mb-4">{plantingForm.id ? 'Edit Planting' : 'Add Plant'}</h3>
             <div className="space-y-3">
               <div>
                 <label className="block text-sm text-secondary mb-1">Seed</label>
-                <select disabled={!!plantingForm.id} value={plantingForm.seed_id || ''} onChange={(e) => setPlantingForm({ ...plantingForm, seed_id: e.target.value, plant_id: '' })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
+                <select disabled={!!plantingForm.id} value={plantingForm.seed_id || ''} onChange={(e) => setPlantingForm({ ...plantingForm, seed_id: e.target.value, plant_id: '' })} className="w-full bg-surface-soft text-primary px-3 py-2 rounded">
                   <option value="">Select a seed...</option>
                   {seedList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
@@ -1388,7 +1173,7 @@ function LayoutTab({ showBatches }) {
               <div className="text-center text-xs text-muted">— or —</div>
               <div>
                 <label className="block text-sm text-secondary mb-1">Existing Plant</label>
-                <select disabled={!!plantingForm.id} value={plantingForm.plant_id || ''} onChange={(e) => setPlantingForm({ ...plantingForm, plant_id: e.target.value, seed_id: '' })} className="w-full bg-surface-soft text-white px-3 py-2 rounded">
+                <select disabled={!!plantingForm.id} value={plantingForm.plant_id || ''} onChange={(e) => setPlantingForm({ ...plantingForm, plant_id: e.target.value, seed_id: '' })} className="w-full bg-surface-soft text-primary px-3 py-2 rounded">
                   <option value="">Select a plant...</option>
                   {plantList.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
@@ -1396,17 +1181,29 @@ function LayoutTab({ showBatches }) {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm text-secondary mb-1">Grid Row</label>
-                  <input type="number" min="0" max={gridRows - 1} value={plantingForm.grid_row} onChange={(e) => setPlantingForm({ ...plantingForm, grid_row: parseInt(e.target.value) || 0 })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
+                  <input type="number" min="0" max={gridRows - 1} value={plantingForm.grid_row} onChange={(e) => setPlantingForm({ ...plantingForm, grid_row: parseInt(e.target.value) || 0 })} className="w-full bg-surface-soft text-primary px-3 py-2 rounded" />
                 </div>
                 <div>
                   <label className="block text-sm text-secondary mb-1">Grid Col</label>
-                  <input type="number" min="0" max={gridCols - 1} value={plantingForm.grid_col} onChange={(e) => setPlantingForm({ ...plantingForm, grid_col: parseInt(e.target.value) || 0 })} className="w-full bg-surface-soft text-white px-3 py-2 rounded" />
+                  <input type="number" min="0" max={gridCols - 1} value={plantingForm.grid_col} onChange={(e) => setPlantingForm({ ...plantingForm, grid_col: parseInt(e.target.value) || 0 })} className="w-full bg-surface-soft text-primary px-3 py-2 rounded" />
                 </div>
               </div>
               <label className="block text-sm text-secondary">Planting date
                 <input type="date" required={!!plantingForm.care_plan} className="mt-1 w-full bg-surface-soft rounded px-3 py-2"
                   value={plantingForm.planted_date} onChange={e => setPlantingForm({ ...plantingForm, planted_date: e.target.value })} />
               </label>
+              <label className="block text-sm text-secondary">Last day in bed (optional)
+                <input type="date" min={plantingForm.planted_date} className="mt-1 w-full bg-surface-soft rounded px-3 py-2"
+                  value={plantingForm.occupied_until || ''} onChange={e=>setPlantingForm({...plantingForm,occupied_until:e.target.value})}/>
+                <span className="text-xs text-muted">Leave blank for ongoing use. Care reminders stop after this date.</span>
+              </label>
+              <label className="block text-sm text-secondary">Minimum spacing for this crop (cm)
+                <input type="number" step="0.1" min="0.1" max="3048" placeholder="Use catalogue spacing"
+                  className="mt-1 w-full bg-surface-soft rounded px-3 py-2" value={plantingForm.spacing_cm || ''}
+                  onChange={e=>setPlantingForm({...plantingForm,spacing_cm:e.target.value})}/>
+              </label>
+              <Advice bed={selectedBed} chart={chart} form={plantingForm} setForm={setPlantingForm}
+                crop={plantingForm.seed_id ? seedList.find(s=>s.id===Number(plantingForm.seed_id)) : plantList.find(p=>p.id===Number(plantingForm.plant_id))}/>
               <GardenCare date={plantingForm.planted_date} plan={plantingForm.care_plan}
                 seed={seedList.find(s => s.id === Number(plantingForm.seed_id))}
                 onChange={care_plan => setPlantingForm({ ...plantingForm, care_plan })} />
@@ -1414,7 +1211,7 @@ function LayoutTab({ showBatches }) {
             {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
             <div className="flex gap-2 mt-4">
               <button type="submit" disabled={saving || (!plantingForm.seed_id && !plantingForm.plant_id)} className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white py-2 rounded font-medium">{plantingForm.id ? 'Save Changes' : 'Add to Bed'}</button>
-              <button type="button" onClick={() => setShowAddPlanting(false)} className="px-4 bg-surface-hover hover:bg-surface-soft text-white py-2 rounded">Cancel</button>
+              <button type="button" onClick={() => setShowAddPlanting(false)} className="px-4 bg-surface-hover hover:bg-surface-soft text-primary py-2 rounded">Cancel</button>
             </div>
           </form>
         </div>

@@ -84,6 +84,7 @@ class GardenBed(Base):
     bed_type = Column(String(30), default="raised_bed")  # raised_bed, in_ground, container, row, greenhouse
     width_inches = Column(Integer, default=48)
     length_inches = Column(Integer, default=96)
+    layout_cm = Column(JSON(none_as_null=True))
     x_position = Column(Float, default=0)
     y_position = Column(Float, default=0)
     rotation = Column(Float, default=0)
@@ -112,6 +113,9 @@ class BedPlanting(Base):
     seed_id = Column(Integer, ForeignKey("seeds.id"), nullable=True)
     plant_id = Column(Integer, ForeignKey("plants.id"), nullable=True)
     batch_id = Column(Integer, ForeignKey("planting_events.id"), nullable=True)
+    reserved = Column(Boolean, default=False)
+    occupied_until = Column(Date)
+    spacing_cm = Column(Float)
     grid_row = Column(Integer, default=0)
     grid_col = Column(Integer, default=0)
     planted_date = Column(Date)

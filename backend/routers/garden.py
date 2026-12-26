@@ -26,6 +26,8 @@ from models.settings import AppSetting
 from models.users import User
 from routers.auth import require_auth
 from routers.seed_batches import router as batch_router
+from services.permissions import require_edit
+from services.bed_planning import check_cell, check_placement, dimensions, grid, lock_bed
 from services.planting_calculator import calculate_planting_schedule, MONTH_NAMES
 from loguru import logger
 from config import settings as app_config
@@ -126,13 +128,21 @@ class JournalEntryUpdate(BaseModel):
 
 # --- Garden Bed Schemas ---
 
+class MetricLayout(BaseModel):
+    width: float = Field(ge=2.54, le=3048)
+    length: float = Field(ge=2.54, le=3048)
+    column: float = Field(ge=2.54, le=304.8)
+    row: float = Field(ge=2.54, le=304.8)
+
+
 class GardenBedCreate(BaseModel):
+    layout_cm: Optional[MetricLayout] = None
     name: str = Field(..., min_length=1, max_length=100)
     bed_type: str = Field(default="raised_bed", pattern=r"^(raised_bed|in_ground|container|row|greenhouse)$")
     width_inches: int = Field(default=48, ge=1, le=1200)
     length_inches: int = Field(default=96, ge=1, le=1200)
-    x_position: float = Field(default=0)
-    y_position: float = Field(default=0)
+    x_position: float = Field(default=0, ge=0, le=50000)
+    y_position: float = Field(default=0, ge=0, le=50000)
     rotation: float = Field(default=0, ge=0, le=360)
     spacing_type: str = Field(default="square_foot", pattern=r"^(row|square_foot|custom)$")
     row_spacing_inches: int = Field(default=12, ge=1, le=120)
@@ -141,12 +151,13 @@ class GardenBedCreate(BaseModel):
     notes: Optional[str] = None
 
 class GardenBedUpdate(BaseModel):
+    layout_cm: Optional[MetricLayout] = None
     name: Optional[str] = Field(None, min_length=1, max_length=100)
     bed_type: Optional[str] = Field(None, pattern=r"^(raised_bed|in_ground|container|row|greenhouse)$")
     width_inches: Optional[int] = Field(None, ge=1, le=1200)
     length_inches: Optional[int] = Field(None, ge=1, le=1200)
-    x_position: Optional[float] = None
-    y_position: Optional[float] = None
+    x_position: Optional[float] = Field(None, ge=0, le=50000)
+    y_position: Optional[float] = Field(None, ge=0, le=50000)
     rotation: Optional[float] = Field(None, ge=0, le=360)
     spacing_type: Optional[str] = Field(None, pattern=r"^(row|square_foot|custom)$")
     row_spacing_inches: Optional[int] = Field(None, ge=1, le=120)
@@ -155,6 +166,8 @@ class GardenBedUpdate(BaseModel):
     notes: Optional[str] = None
 
 class BedPlantingCreate(WithCarePlan):
+    occupied_until: Optional[date] = None
+    spacing_cm: Optional[float] = Field(None, gt=0, le=3048)
     seed_id: Optional[int] = None
     plant_id: Optional[int] = None
     grid_row: int = Field(default=0, ge=0)
@@ -164,6 +177,8 @@ class BedPlantingCreate(WithCarePlan):
     notes: Optional[str] = None
 
 class BedPlantingUpdate(WithCarePlan):
+    occupied_until: Optional[date] = None
+    spacing_cm: Optional[float] = Field(None, gt=0, le=3048)
     grid_row: Optional[int] = Field(None, ge=0)
     grid_col: Optional[int] = Field(None, ge=0)
     planted_date: Optional[str] = None
@@ -862,12 +877,25 @@ async def get_companions_for_plant(
 # Garden Beds CRUD
 # ============================================
 
+def _set_dimensions(bed, data):
+    if data.layout_cm:
+        bed.layout_cm = data.layout_cm.model_dump()
+        for key, column in (("width", "width_inches"), ("length", "length_inches"),
+                            ("column", "plant_spacing_inches"), ("row", "row_spacing_inches")):
+            setattr(bed, column, round(bed.layout_cm[key] / 2.54))
+        bed.spacing_type = "custom"
+    elif data.model_fields_set.intersection({"width_inches", "length_inches", "plant_spacing_inches", "row_spacing_inches"}):
+        bed.layout_cm = None
+
+
 def _serialize_bed(bed: GardenBed) -> dict:
     """Serialize a garden bed with its plantings."""
     return {
         "id": bed.id,
         "name": bed.name,
         "bed_type": bed.bed_type,
+        "layout_cm": dimensions(bed),
+        "rows": grid(bed)[0], "cols": grid(bed)[1],
         "width_inches": bed.width_inches,
         "length_inches": bed.length_inches,
         "x_position": bed.x_position,
@@ -894,10 +922,16 @@ def _serialize_bed(bed: GardenBed) -> dict:
                 "notes": p.notes,
                 "care_plan": p.care_plan,
                 "batch_id": p.batch_id,
+                "reserved": bool(p.reserved),
+                "occupied_until": p.occupied_until,
+                "archived": not p.is_active,
+                "latin_name": p.seed.latin_name if p.seed else p.plant.latin_name if p.plant else None,
+                "spacing_cm": p.spacing_cm,
+                "spacing": p.seed.spacing if p.seed else p.plant.plant_spacing if p.plant else None,
                 "created_at": p.created_at.isoformat() if p.created_at else None,
             }
             for p in (bed.plantings or [])
-            if p.is_active
+            if p.is_active or (p.batch_id and p.occupied_until and not p.reserved)
         ],
     }
 
@@ -938,6 +972,7 @@ async def create_garden_bed(
             farm_area_id=data.farm_area_id,
             notes=data.notes,
         )
+        _set_dimensions(bed, data)
         db.add(bed)
         await db.commit()
         await db.refresh(bed)
@@ -956,6 +991,7 @@ async def update_garden_bed(
     user: User = Depends(require_auth),
 ):
     """Update a garden bed (resize, reposition, rename)."""
+    await lock_bed(db, bed_id)
     result = await db.execute(
         select(GardenBed).where(GardenBed.id == bed_id, GardenBed.is_active == True)
     )
@@ -988,13 +1024,10 @@ async def update_garden_bed(
     if data.notes is not None:
         bed.notes = data.notes
 
+    _set_dimensions(bed, data)
     for placement in bed.plantings:
-        if not placement.batch_id or not placement.is_active:
-            continue
-        spacing = bed.plant_spacing_inches or 12
-        if (placement.grid_row >= max(1, bed.length_inches // spacing)
-                or placement.grid_col >= max(1, bed.width_inches // spacing)):
-            raise HTTPException(409, "The new layout would remove an occupied batch cell.")
+        if placement.is_active:
+            check_cell(bed, placement.grid_row, placement.grid_col)
     bed.updated_at = datetime.utcnow()
     await db.commit()
 
@@ -1008,6 +1041,7 @@ async def delete_garden_bed(
     user: User = Depends(require_auth),
 ):
     """Soft delete a garden bed."""
+    await lock_bed(db, bed_id)
     result = await db.execute(
         select(GardenBed).where(GardenBed.id == bed_id, GardenBed.is_active == True)
     )
@@ -1032,6 +1066,7 @@ async def add_bed_planting(
 ):
     """Add a plant or seed to a garden bed at a grid position."""
     # Validate bed exists
+    await lock_bed(db, bed_id)
     result = await db.execute(
         select(GardenBed).where(GardenBed.id == bed_id, GardenBed.is_active == True)
     )
@@ -1039,9 +1074,6 @@ async def add_bed_planting(
     if not bed:
         raise HTTPException(status_code=404, detail="Garden bed not found")
 
-    if any(p.is_active and p.batch_id and (p.grid_row, p.grid_col) == (data.grid_row, data.grid_col)
-           for p in bed.plantings):
-        raise HTTPException(409, "This cell is occupied by a batch.")
     # Must have either seed_id or plant_id
     if data.seed_id is None and data.plant_id is None:
         raise HTTPException(status_code=400, detail="Either seed_id or plant_id is required")
@@ -1077,8 +1109,10 @@ async def add_bed_planting(
             raise HTTPException(status_code=422, detail="A planting date is required for reminders")
         if data.care_plan.harvest_days:
             expected_harvest_date = planted_date + timedelta(days=data.care_plan.harvest_days)
+    check_placement(bed, data.grid_row, data.grid_col, planted_date, data.occupied_until)
     try:
         planting = BedPlanting(
+            occupied_until=data.occupied_until, spacing_cm=data.spacing_cm,
             care_plan=data.care_plan.model_dump() if data.care_plan else None,
             bed_id=bed_id,
             seed_id=data.seed_id,
@@ -1121,6 +1155,7 @@ async def remove_bed_planting(
     user: User = Depends(require_auth),
 ):
     """Remove a planting from a garden bed (soft delete)."""
+    await lock_bed(db, bed_id)
     result = await db.execute(
         select(BedPlanting).where(
             BedPlanting.id == planting_id,
@@ -1146,9 +1181,10 @@ async def update_bed_planting(
     planting_id: int,
     data: BedPlantingUpdate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_auth),
+    user: User = Depends(require_edit("plants")),
 ):
     """Update a bed planting (move within bed, update dates)."""
+    await lock_bed(db, bed_id)
     result = await db.execute(
         select(BedPlanting).where(
             BedPlanting.id == planting_id,
@@ -1159,19 +1195,17 @@ async def update_bed_planting(
     planting = result.scalar_one_or_none()
     if not planting:
         raise HTTPException(status_code=404, detail="Bed planting not found")
-    if planting.batch_id:
+    if planting.batch_id and data.model_fields_set - {"grid_row", "grid_col"}:
         raise HTTPException(409, "Manage this planting under Garden → Batches.")
 
     if data.grid_row is not None:
         planting.grid_row = data.grid_row
     if data.grid_col is not None:
         planting.grid_col = data.grid_col
-    occupied = await db.scalar(select(BedPlanting.id).where(
-        BedPlanting.bed_id == bed_id, BedPlanting.batch_id.is_not(None), BedPlanting.is_active,
-        BedPlanting.grid_row == planting.grid_row, BedPlanting.grid_col == planting.grid_col,
-    ))
-    if occupied:
-        raise HTTPException(409, "This cell is occupied by a batch.")
+    if "spacing_cm" in data.model_fields_set:
+        planting.spacing_cm = data.spacing_cm
+    if "occupied_until" in data.model_fields_set:
+        planting.occupied_until = data.occupied_until
     if data.planted_date is not None:
         try:
             planting.planted_date = date.fromisoformat(data.planted_date) if data.planted_date else None
@@ -1194,6 +1228,9 @@ async def update_bed_planting(
     if data.notes is not None:
         planting.notes = data.notes
 
+    bed = await db.get(GardenBed, bed_id, populate_existing=True)
+    check_placement(bed, planting.grid_row, planting.grid_col, planting.planted_date,
+                    planting.occupied_until, planting.id)
     await db.commit()
 
     return {

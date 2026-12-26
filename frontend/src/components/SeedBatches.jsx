@@ -1,3 +1,5 @@
+import Nursery, { Milestones } from './Nursery'
+import { freeSpaces } from '../gardenPlan'
 import { sowingWindow } from '../sowing'
 import React, { useEffect, useState } from 'react'
 import { ArrowRight, Check, ChevronDown, Pencil, Plus, Sprout, X } from 'lucide-react'
@@ -25,12 +27,6 @@ function outdoorDate(start, frost) {
   return [date, target].map(d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')).sort().pop()
 }
 
-function capacity(bed) {
-  const spacing = bed.plant_spacing_inches || 12
-  return Math.max(0, Math.max(1, Math.floor(bed.width_inches / spacing)) *
-    Math.max(1, Math.floor(bed.length_inches / spacing)) - bed.plantings.length)
-}
-
 function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, saved }) {
   const { getSetting, ntfyConfigured } = useSettings()
   const next = action === 'advance' ? stages[stages.indexOf(batch.stage) + 1] : batch?.stage || 'planned'
@@ -48,11 +44,13 @@ function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, 
     germination_days: days(seed?.days_to_germination, 7), maturity_days: care?.harvest_days || days(seed?.days_to_maturity, 75),
     maturity_from: 'sown', prick_days: 14, hardening_days: 10, harvest_interval: 3, min_c: 5,
     outdoor_date: outdoorDate(start, frost), channel: care?.channel || 'default',
-    ...batch, history: undefined, action, when: planning && batch ? batch.start_date : today, note: '',
+    ...batch, ...(transplant && batch.reserve_count ? {count: Math.min(batch.count, batch.reserve_count)} : {}), bed_id: batch?.bed_id || batch?.reservation_bed_id || null, action, when: planning && batch ? batch.start_date : today, note: '',
   }))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const update = patch => set(old => ({ ...old, ...patch }))
+  const selectedBed = beds.find(b=>b.id===Number(form.reservation_bed_id))
+  const spaces = b => freeSpaces(b, transplant ? form.when : form.outdoor_date,form.bed_until,batch?.id)
   const selectedSeed = seeds.find(s => s.id === Number(form.seed_id))
   const suggestion = creation && !existing && sowingWindow(selectedSeed?.indoor_start, frost, today)
   const enabled = getSetting('notify_plant_care').split(',')
@@ -64,7 +62,7 @@ function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, 
     <label className="block text-xs text-secondary">{label}
       <input type={type} required className={input} value={form[key] ?? ''}
         min={type === 'number' ? 1 : undefined} {...attrs}
-        onChange={e => update({ [key]: e.target.value })} />
+        onChange={e => update({ [key]: e.target.value, ...(key==='count' && form.reserve_count > Number(e.target.value) ? {reserve_count:null} : {}) })} />
     </label>
   )
   const interval = (key, label, initial, min = 1) => (
@@ -76,7 +74,7 @@ function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, 
         })} />{label}
       </label>
       {form[key] != null && <input aria-label={label} type="number" required min={min} max={min === 1 ? 365 : 500}
-        step={min} className="w-20 rounded bg-surface-soft px-2 py-1" value={form[key]} onChange={e => update({ [key]: e.target.value })} />}
+        step={min} className="w-20 rounded bg-surface-soft px-2 py-1" value={form[key]} onChange={e => update({ [key]: e.target.value, ...(key==='count' && form.reserve_count > Number(e.target.value) ? {reserve_count:null} : {}) })} />}
     </div>
   )
   const submit = async e => {
@@ -131,12 +129,29 @@ function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, 
           {action === 'advance' && batch.target && batch.target > today && <p className="text-sm text-amber-300">
             Suggested date: {fmt(batch.target)}. Confirm now only if you already completed this step.
           </p>}
-          {transplant && <label className="block text-sm">Target bed
+          {!outside && <div className="border border-subtle p-3 rounded-xl space-y-2">
+          <label className="text-sm block">Reserve outdoor space
+            <select className={input} value={form.reservation_bed_id || ''} onChange={e=>update({
+              reservation_bed_id:Number(e.target.value)||null, reserve_count:null,
+            })}>
+              <option value="">No reservation</option>
+              {beds.map(b=><option key={b.id} value={b.id}>{b.name} · {spaces(b)} free</option>)}
+            </select>
+          </label>
+          {selectedBed && <>
+            <label className="block text-xs text-secondary">Places to reserve (blank = all surviving plants)
+              <input className={input} type="number" min="1" max={form.count} placeholder={String(form.count)}
+                value={form.reserve_count ?? ''} onChange={e=>update({reserve_count:Number(e.target.value)||null})}/>
+            </label>
+            <p className="text-xs text-muted">From {fmt(form.outdoor_date)} · Move reserved cells in Layout. A smaller batch releases surplus cells.</p>
+          </>}
+        </div>}
+        {transplant && <label className="block text-sm">Target bed
             <select className={input} required value={form.bed_id || ''} onChange={e => update({ bed_id: e.target.value })}>
               <option value="">Select a bed…</option>
-              {beds.map(b => <option key={b.id} value={b.id}>{b.name} · {capacity(b)} free</option>)}
+              {beds.map(b => <option key={b.id} value={b.id}>{b.name} · {spaces(b)} free</option>)}
             </select>
-            <span className="text-xs text-muted">Uses the first free cells, one per plant. Only the selected count continues in this batch.</span>
+            <span className="text-xs text-muted">Reserved cells are used first in the same bed. Only the selected count continues.</span>
             {!beds.length && <span className="block text-amber-400">Create a bed in Garden → Layout first.</span>}
           </label>}
           {batch?.advice && <p className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-300">{batch.advice}</p>}
@@ -158,6 +173,10 @@ function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, 
             {!available[form.channel] && <p className="text-xs text-amber-400">Configure a destination and enable it in Settings → Notification Categories → Plant Care Tasks.</p>}
             <p className="text-xs text-muted">Shared notifications include the crop and location. Indoor care ignores rain.</p>
           </div>
+          {(selectedBed || outside) && <label className="block text-sm">Last day in bed (optional)
+            <input className={input} type="date" value={form.bed_until || ''} onChange={e=>update({bed_until:e.target.value || null})}/>
+            <span className="text-xs text-muted">Leave blank until finished. This date controls space only. Finish the batch to end care.</span>
+          </label>}
           <details open={creation || transplant}>
             <summary className="cursor-pointer text-sm font-medium">Timing & weather</summary>
             <p className="text-xs text-muted my-2">Editable estimates. Last frost: {frost.split('/').reverse().join('.')}.
@@ -177,6 +196,7 @@ function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, 
               {field('harvest_interval', 'Harvest checks (days)')}
             </div>
           </details>
+          {!outside && <Milestones batch={{...form, sensitive:batch?.sensitive ?? selectedSeed?.frost_sensitive, start_date:creation?form.start_date:planning?form.when:form.start_date}} frost={frost}/>}
         </>}
         {!creation && action !== 'edit' && field('note', 'Journal note (optional)', 'text', { required: false, maxLength: 1000 })}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
@@ -219,6 +239,7 @@ export default function SeedBatches({ existing, clearExisting }) {
         {['Active', 'Finished'].map((name, i) => <button key={name} onClick={() => setArchive(!!i)} className={archive === !!i ? primary : secondary}>{name}</button>)}
         <span className="ml-auto text-muted">Last frost · {data.last_frost.split('/').reverse().join('.')}{data.low != null && `  ·  DWD low (48 h) ${data.low} °C`}</span>
       </div>
+      {!archive && <Nursery batches={visible} frost={data.last_frost} today={data.today} edit={batch=>setModal({batch, action:'edit'})}/>}
       {!visible.length && <div className="rounded-xl border border-dashed border-subtle p-8 text-center text-secondary">
         <Sprout className="mx-auto mb-2 text-green-400" />{archive ? 'No finished batches.' : 'Plan a new batch or select Track batch on an indoor start in Planner.'}
       </div>}
@@ -234,6 +255,8 @@ export default function SeedBatches({ existing, clearExisting }) {
               </div>
               {!archive && <button className={secondary} onClick={() => setModal({ batch: b, action: 'edit' })}><Pencil size={14}/>Edit</button>}
             </div>
+            {b.reservation_bed_id && <p className="text-sm text-sky-500">Reserved · {data.beds.find(bed=>bed.id===b.reservation_bed_id)?.name} × {b.reserve_count || b.count} from {fmt(b.outdoor_date)}</p>}
+            {!archive && <details><summary className="cursor-pointer text-sm text-secondary">Growing plan</summary><Milestones batch={b} frost={data.last_frost}/></details>}
             <div className="flex gap-1" aria-hidden="true">
               {stages.map((s, i) => <div key={s} className={`h-1 rounded-full flex-1 ${i <= index ? 'bg-green-500' : 'bg-surface-hover'}`} />)}
             </div>

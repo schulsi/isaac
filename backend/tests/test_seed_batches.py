@@ -134,3 +134,56 @@ class SeedBatchTest(IsolatedAsyncioTestCase):
                 rain.assert_not_awaited()
         self.push.assert_awaited_once()
         self.assertIn("Check soil", self.push.await_args.args[1])
+
+    async def test_reserve_move_and_transplant(self):
+        await self.change("2027-02-01", action="edit", reservation_bed_id=1, reserve_count=2)
+        async with self.sessions() as db:
+            first, second = (await garden.list_garden_beds(db))[0]["plantings"]
+            self.assertTrue(first["reserved"])
+            await garden.update_bed_planting(1, first["id"], garden.BedPlantingUpdate(grid_row=1, grid_col=1), db)
+        async with self.sessions() as db:
+            with self.assertRaises(HTTPException) as error:
+                await garden.add_bed_planting(1, garden.BedPlantingCreate(
+                    grid_row=1, grid_col=1, seed_id=1, planted_date="2027-04-15", occupied_until="2027-05-01"), db)
+            self.assertEqual(error.exception.status_code, 409)
+        async with self.sessions() as db:
+            await garden.add_bed_planting(1, garden.BedPlantingCreate(
+                grid_row=1, grid_col=1, seed_id=1, planted_date="2027-04-15", occupied_until="2027-04-30"), db)
+        await self.harden()
+        await self.change("2027-05-20", count=1)
+        async with self.sessions() as db:
+            placement = await db.get(BedPlanting, first["id"])
+            self.assertFalse(placement.reserved)
+            self.assertEqual((placement.grid_row, placement.grid_col), (1, 1))
+            self.assertEqual(placement.planted_date, date(2027, 5, 20))
+            self.assertIsNone(await db.get(BedPlanting, second["id"]))
+            self.assertIsNotNone(placement.plant_id)
+        await self.change("2027-08-03", action="finish")
+        async with self.sessions() as db:
+            old = await db.get(BedPlanting, first["id"])
+            self.assertFalse(old.is_active)
+            self.assertEqual(old.occupied_until, date(2027, 8, 3))
+
+    async def test_cancel_reservation_and_resize(self):
+        await self.change("2027-02-01", action="edit", reservation_bed_id=1, reserve_count=4)
+        async with self.sessions() as db:
+            with self.assertRaises(HTTPException):
+                await garden.update_garden_bed(1, garden.GardenBedUpdate(width_inches=12), db)
+        await self.change("2027-02-01", action="edit", reservation_bed_id=None)
+        async with self.sessions() as db:
+            self.assertIsNone(await db.scalar(select(BedPlanting)))
+            layout = dict(width=120, length=240, column=30, row=40)
+            bed = await garden.update_garden_bed(1, garden.GardenBedUpdate(layout_cm=layout), db)
+            self.assertEqual((bed["cols"], bed["rows"]), (4, 6))
+
+    async def test_cell_intervals(self):
+        async with self.sessions() as db:
+            data = garden.BedPlantingCreate(seed_id=1, planted_date="2027-01-01", occupied_until="2027-03-31")
+            await garden.add_bed_planting(1, data, db)
+        async with self.sessions() as db:
+            data = garden.BedPlantingCreate(seed_id=1, planted_date="2027-04-01")
+            second = await garden.add_bed_planting(1, data, db)
+        for changes in (dict(planted_date="2027-03-31"), dict(grid_row=2), dict(occupied_until="2027-01-01")):
+            async with self.sessions() as db:
+                with self.assertRaises(HTTPException):
+                    await garden.update_bed_planting(1, second["id"], garden.BedPlantingUpdate(**changes), db)

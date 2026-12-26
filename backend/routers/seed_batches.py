@@ -1,7 +1,6 @@
 """Indoor seed batches share one planner event, plant record and care schedule."""
 from datetime import date, datetime, time, timedelta
 from typing import Literal, Optional
-from itertools import islice
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -10,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import notifications
 from models.database import get_db
-from models.garden import BedPlanting, GardenBed, JournalEntry, PlantingEvent
+from models.garden import BedPlanting, JournalEntry, PlantingEvent
 from models.plants import Plant
 from models.seeds import Seed
+from services.bed_planning import allocate_batch
 from services.permissions import require_view, require_create, require_edit
 from services.seed_batches import STAGES, LABELS, PROMPTS, advice, forecast_low, local_now, target_date
 
@@ -21,6 +21,9 @@ CLOCK = r"^(?:[01]\d|2[0-3]):[0-5]\d$"
 
 
 class BatchSettings(BaseModel):
+    reservation_bed_id: Optional[int] = Field(None, gt=0)
+    reserve_count: Optional[int] = Field(None, ge=1, le=10000)
+    bed_until: Optional[date] = None
     location: str = Field(min_length=1, max_length=150)
     outdoor_date: date
     planting_time: str = Field("10:00", pattern=CLOCK)
@@ -115,30 +118,37 @@ async def create_batch(data: BatchCreate, db: AsyncSession = Depends(get_db), us
     event.start_date = data.start_date
     batch = {"stage": "planned", "since": data.start_date.isoformat(), "count": data.count,
              "planned_count": data.count, "sensitive": bool(seed.frost_sensitive), "history": []}
+    await sync_reservation(db, event, batch, data)
     apply_settings(event, batch, data)
     await db.commit()
     return {"id": event.id}
 
 
+async def sync_reservation(db, event, batch, data):
+    if batch["stage"] in ("outdoor", "harvesting", "finished"):
+        return
+    if not data.reservation_bed_id:
+        data.reserve_count = None
+        data.bed_until = None
+        if not batch.get("reservation_bed_id"):
+            return
+    count = min(batch["count"], data.reserve_count or batch["count"])
+    if data.reserve_count:
+        data.reserve_count = count
+    await allocate_batch(db, event, data.reservation_bed_id, count, data.outdoor_date,
+                         data.bed_until, reserved=True)
+
+
 async def place_in_bed(db, event, batch, data):
-    bed = await db.get(GardenBed, data.bed_id) if data.bed_id else None
-    if not bed or not bed.is_active:
+    bed_id = data.bed_id or batch.get("reservation_bed_id")
+    if not bed_id:
         raise HTTPException(422, "Choose an active garden bed.")
-    spacing = bed.plant_spacing_inches or 12
-    cols = max(1, bed.width_inches // spacing)
-    rows = max(1, bed.length_inches // spacing)
-    occupied = {(p.grid_row, p.grid_col) for p in bed.plantings if p.is_active}
-    free = ((row, col) for row in range(rows) for col in range(cols) if (row, col) not in occupied)
-    slots = list(islice(free, data.count))
-    if data.count > len(slots):
-        raise HTTPException(409, f"Only {len(slots)} free spaces in this bed.")
-    batch.update(bed_id=bed.id, planted_count=data.count)
-    data.location = bed.name
     anchor = data.when if data.maturity_from == "outdoor" else date.fromisoformat(batch["sown_on"])
-    for row, col in slots:
-        db.add(BedPlanting(bed_id=bed.id, batch_id=event.id, plant_id=event.plant_id,
-                           seed_id=event.seed_id, grid_row=row, grid_col=col, planted_date=data.when,
-                           expected_harvest_date=max(data.when, anchor + timedelta(days=data.maturity_days))))
+    data.location = await allocate_batch(
+        db, event, bed_id, data.count, data.when, data.bed_until, reserved=False,
+        harvest=max(data.when, anchor + timedelta(days=data.maturity_days)))
+    batch.update(bed_id=bed_id, planted_count=data.count)
+    data.reservation_bed_id = data.reserve_count = None
 
 
 @router.patch("/{batch_id}/")
@@ -214,7 +224,12 @@ async def change_batch(batch_id: int, data: BatchChange, db: AsyncSession = Depe
             event.completed_at = event.completed_at or stamp
             if plant:
                 plant.is_active = False
-            await db.execute(update(BedPlanting).where(BedPlanting.batch_id == batch_id).values(is_active=False))
+            if previous in ("outdoor", "harvesting"):
+                await db.execute(update(BedPlanting).where(BedPlanting.batch_id == batch_id).values(
+                    is_active=False, occupied_until=data.when))
+            else:
+                await allocate_batch(db, event, None, 0, None, None, reserved=True)
+            data.reservation_bed_id = data.reserve_count = None
         if plant:
             plant.growth_stage = {"sown": "seed", "germinated": "seedling", "pricked": "seedling",
                                   "growing": "vegetative", "hardening": "vegetative", "outdoor": "transplanted",
@@ -232,8 +247,9 @@ async def change_batch(batch_id: int, data: BatchChange, db: AsyncSession = Depe
     if stage in ("outdoor", "harvesting") and previous in ("outdoor", "harvesting"):
         planted = date.fromisoformat(batch["transplanted_on"])
         anchor = planted if data.maturity_from == "outdoor" else date.fromisoformat(batch["sown_on"])
-        await db.execute(update(BedPlanting).where(BedPlanting.batch_id == event.id).values(
-            expected_harvest_date=max(planted, anchor + timedelta(days=data.maturity_days))))
+        await allocate_batch(db, event, batch["bed_id"], batch["count"], planted, data.bed_until,
+                             reserved=False, harvest=max(planted, anchor + timedelta(days=data.maturity_days)))
+    await sync_reservation(db, event, batch, data)
     apply_settings(event, batch, data)
     await db.commit()
     return {"id": batch_id, "stage": stage}
