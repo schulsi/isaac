@@ -16,6 +16,7 @@ import shutil
 from models.database import get_db
 from models.seeds import Seed, SeedCategory, SunRequirement, WaterRequirement
 from models.users import User
+from services import permapeople
 from services.permissions import require_view, require_create, require_edit, require_delete
 from loguru import logger
 
@@ -23,6 +24,15 @@ from loguru import logger
 router = APIRouter(prefix="/seeds", tags=["Seeds"])
 
 SEED_PHOTO_DIR = "data/seed_photos"
+
+
+@router.get("/permapeople/")
+async def search_permapeople(
+    q: Optional[str] = Query(None, min_length=2, max_length=100),
+    companions: Optional[int] = Query(None, gt=0),
+    user: User = Depends(require_view("seeds")),
+):
+    return await permapeople.lookup(seed=True, q=q, companions=companions)
 
 
 # Pydantic Schemas

@@ -18,6 +18,7 @@ from models.database import get_db
 from models.plants import Plant, PlantCareLog, Tag, GrowthRate, SunRequirement, MoisturePreference
 from models.weather import WeatherReading
 from models.users import User
+from services import permapeople
 from services.permissions import require_view, require_create, require_edit, require_delete, require_interact
 from services.auto_reminders import delete_reminder
 from services.plant_import import plant_import_service
@@ -27,6 +28,15 @@ from loguru import logger
 router = APIRouter(prefix="/plants", tags=["Plants"])
 
 PLANT_PHOTO_DIR = "data/plant_photos"
+
+
+@router.get("/permapeople/")
+async def search_permapeople(
+    q: Optional[str] = Query(None, min_length=2, max_length=100),
+    companions: Optional[int] = Query(None, gt=0),
+    user: User = Depends(require_view("plants")),
+):
+    return await permapeople.lookup(seed=False, q=q, companions=companions)
 
 
 # Pydantic Schemas
@@ -494,7 +504,7 @@ async def create_tag(
 
 # Plant Import Schemas (must be before /{plant_id} routes)
 class PlantImportRequest(BaseModel):
-    url: str = Field(..., description="URL to import plant data from (pfaf.org or permapeople.org)")
+    url: str = Field(..., description="URL to import plant data from (e.g. pfaf.org or gardenia.net)")
 
 
 class PlantImportPreview(BaseModel):
@@ -549,7 +559,7 @@ async def search_plant_import(q: str = Query(..., min_length=2, description="Pla
 async def preview_plant_import(request: PlantImportRequest, user: User = Depends(require_view("plants"))):
     """
     Preview plant data from a URL before importing.
-    Supports pfaf.org and permapeople.org URLs.
+    For Permapeople use the separate catalogue search.
     Returns extracted plant data without creating a plant.
     """
     try:
@@ -571,7 +581,7 @@ async def import_plant(
 ):
     """
     Import plant data from a URL and create a new plant.
-    Supports pfaf.org and permapeople.org URLs.
+    For Permapeople use the separate catalogue search.
     """
     try:
         data = await plant_import_service.import_from_url(request.url)

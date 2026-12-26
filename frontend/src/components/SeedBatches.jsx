@@ -1,3 +1,4 @@
+import { sowingWindow } from '../sowing'
 import React, { useEffect, useState } from 'react'
 import { ArrowRight, Check, ChevronDown, Pencil, Plus, Sprout, X } from 'lucide-react'
 import { getSeeds, getGardenBeds, getSeedBatches, createSeedBatch, changeSeedBatch } from '../services/api'
@@ -53,6 +54,7 @@ function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, 
   const [saving, setSaving] = useState(false)
   const update = patch => set(old => ({ ...old, ...patch }))
   const selectedSeed = seeds.find(s => s.id === Number(form.seed_id))
+  const suggestion = creation && !existing && sowingWindow(selectedSeed?.indoor_start, frost, today)
   const enabled = getSetting('notify_plant_care').split(',')
   const push = ntfyConfigured && enabled.includes('ntfy')
   const mail = !!getSetting('email_recipients').trim() && enabled.includes('email')
@@ -106,6 +108,19 @@ function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, 
           </select>
           {!seeds.length && <span className="text-amber-400">Add a seed under Garden → Seeds first.</span>}
         </label>}
+        {creation && (selectedSeed?.indoor_start || selectedSeed?.optimal_germ_temp) &&
+          <div className="rounded-lg bg-surface-soft p-3 text-sm space-y-1">
+            {selectedSeed.indoor_start && <p>{selectedSeed.indoor_start}</p>}
+            {selectedSeed.optimal_germ_temp && <p>Germination · {selectedSeed.optimal_germ_temp}</p>}
+            {suggestion && <>
+              <p>Sow indoors · {fmt(suggestion.start)}{suggestion.start !== suggestion.end && ' – ' + fmt(suggestion.end)}</p>
+              <p>Earliest target after last frost · {fmt(suggestion.outdoor_date)}. Check the forecast before planting.</p>
+              <button type="button" className={primary}
+                onClick={() => update({ start_date: suggestion.start_date, outdoor_date: suggestion.outdoor_date })}>
+                Use suggested dates
+              </button>
+            </>}
+          </div>}
         {action === 'finish' ? <p className="text-sm text-secondary">End reminders, archive the linked plant and release occupied bed spaces. Journal entries and batch history stay available.</p> : <>
           <div className="grid grid-cols-2 gap-3">
             {(action !== 'edit' || planning) && field(creation ? 'start_date' : 'when', planning ? 'Planned sowing date' : 'Actual date', 'date', planning ? {} : { max: today })}

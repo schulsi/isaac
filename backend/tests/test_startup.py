@@ -54,7 +54,17 @@ def smoke_test():
             assert client.get("/weather/current/").json()["source"] == "dwd-icon"
         with patch("services.weather.DWDForecastService.get_warnings", return_value=None):
             assert client.get("/weather/warnings/").status_code == 503
-        seed = client.post("/seeds/", json={"name": "Sweet pepper"}).json()
+        with patch("services.permapeople.lookup", return_value=[
+            {"fields": {"name": "Sweet pepper", "indoor_start": "8 weeks before last frost"}}
+        ]) as lookup:
+            preview = client.get("/seeds/permapeople/", params={"q": "pepper"})
+            assert preview.is_success, preview.text
+            lookup.assert_awaited_with(seed=True, q="pepper", companions=None)
+            assert client.get("/plants/permapeople/?companions=42").is_success
+            lookup.assert_awaited_with(seed=False, q=None, companions=42)
+            assert client.get("/seeds/").json() == []
+        seed = client.post("/seeds/", json=preview.json()[0]["fields"]).json()
+        assert client.get(f"/seeds/{seed['id']}/").json()["indoor_start"] == "8 weeks before last frost"
         plan = {"seed_id": seed["id"], "count": 5, "start_date": "2021-02-01",
                 "outdoor_date": "2021-05-20", "location": "Kitchen", "channel": "off"}
         batch = client.post("/garden/batches/", json=plan)

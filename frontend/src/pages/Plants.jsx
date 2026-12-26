@@ -1,3 +1,4 @@
+import Permapeople from '../components/Permapeople'
 import { euros, celsius, fahrenheit, metric, mm } from '../units'
 import React, { useState, useEffect } from 'react'
 import {
@@ -1409,6 +1410,7 @@ function PlantCard({
             </div>
           )}
 
+          {isEditing && <Permapeople values={editData} setValues={setEditData} />}
           {/* Basic Info - Editable */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <EditableField label="Name" value={editData.name} field="name" onChange={handleFieldChange} editing={isEditing} />
@@ -1887,6 +1889,7 @@ function PlantFormModal({ tags, farmAreas, onClose, onSave, initialData = null }
         </div>
 
         <form onSubmit={handleSubmit} className="p-3 sm:p-4 md:p-6 space-y-6" id="plant-form">
+          <Permapeople values={formData} setValues={setFormData} />
           {/* Basic Info */}
           <div>
             <h3 className="text-sm font-medium text-muted mb-3">Basic Information</h3>
@@ -2840,7 +2843,7 @@ function SellPlantModal({ plant, onClose, onSave }) {
   )
 }
 
-// Import Modal - import plant data from PFAF/Permapeople URLs
+// Import Modal - import plant data from supported URLs
 function ImportModal({ onClose, onSuccess, tags, farmAreas, existingPlant = null }) {
   const [url, setUrl] = useState('')
   const [searchQuery, setSearchQuery] = useState('')

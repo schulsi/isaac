@@ -1,3 +1,4 @@
+import Permapeople, { seedFields } from '../components/Permapeople'
 import React, { useState, useEffect } from 'react'
 import { Plus, Search, Sprout, ChevronDown, ChevronUp, Check, X, Save, Pencil, AlertTriangle, Camera, Trash2, Clipboard, Leaf } from 'lucide-react'
 import { getSeeds, createSeed, updateSeed, deleteSeed, getSeedStats, getSeedCategories, uploadSeedPhoto, deleteSeedPhoto, getSeedPhotoUrl, startFromSeed, getFarmAreas } from '../services/api'
@@ -401,6 +402,7 @@ function SeedCard({ seed, categories, isExpanded, onToggle, onSave, onDelete, on
             </div>
           )}
 
+          {isEditing && <Permapeople seed values={editData} setValues={setEditData} />}
           {/* Basic Info */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <EditableField
@@ -493,6 +495,10 @@ function SeedCard({ seed, categories, isExpanded, onToggle, onSave, onDelete, on
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {['indoor_start', 'row_spacing'].map(key => <EditableField key={key} label={seedFields[key]}
+              value={editData[key]} onChange={v => handleFieldChange(key, v)} editing={isEditing} />)}
+          </div>
           {/* Planting Requirements */}
           <h4 className="text-sm font-medium text-muted pt-2">Planting Requirements</h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
@@ -1065,6 +1071,7 @@ function Seeds() {
           <div className="bg-surface rounded-xl p-4 sm:p-6 w-full max-w-[95vw] sm:max-w-2xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-xl font-semibold mb-4">Add New Seed</h2>
             <form onSubmit={handleAddNew} className="space-y-4">
+              <Permapeople seed />
               {/* Basic Info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -1160,6 +1167,16 @@ function Seeds() {
                 </div>
               </div>
 
+              <h3 className="text-lg font-medium pt-2 border-t border-subtle">Sowing & care</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {Object.entries(seedFields).map(([key, label]) => <label key={key} className="text-sm text-secondary">
+                  {label}
+                  <input name={key} className="block w-full mt-1 p-2 rounded-lg bg-surface-soft text-primary" />
+                </label>)}
+              </div>
+              <label className="block text-sm text-secondary">Notes
+                <textarea name="notes" maxLength={5000} className="block w-full mt-1 p-2 rounded-lg bg-surface-soft text-primary" />
+              </label>
               {/* Flags */}
               <h3 className="text-lg font-medium pt-2 border-t border-subtle">Characteristics</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">

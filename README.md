@@ -80,7 +80,7 @@ Plan, plant, and track everything that grows on your property.
 - **Plant placement** within beds with dimensions
 - **Companion planting** reference chart — see which plants grow well together and which to keep apart
 - **Garden journal** — log observations over time with photos and notes
-- **Import plants** from PFAF and Permapeople databases with one click
+- **Plant data** — Import a PFAF URL or [look up plants and seeds on Permapeople](#permapeople-lookup).
 
 #### From indoor starts to harvest
 
@@ -409,11 +409,35 @@ The links above describe the upstream remote access setup.
 | **[ntfy](#ntfy-push-notifications)** | Push reminders, daily summaries and alerts to a shared topic |
 | **[Email (SMTP)](https://github.com/n0mad1k/isaac/wiki/Integrations#email-notifications)** | Daily digest, weather alerts, task reminders, invoices |
 | **[AI Assistant](https://github.com/n0mad1k/isaac/wiki/Integrations#ai-assistant)** | Farm questions answered by Claude, ChatGPT, or Ollama |
-| **[PFAF / Permapeople](https://github.com/n0mad1k/isaac/wiki/Integrations#plant-data-import)** | Import plant data from reference databases |
+| **[Permapeople](#permapeople-lookup)** | Preview plant and variety data, look up companions and fill selected fields |
+| **[PFAF](https://pfaf.org/)** | Import plant data by URL |
 | **[DeepL](https://github.com/n0mad1k/isaac/wiki/Integrations)** | Automatic translation for multi-language worker support |
 | **[Cloudflare Access](https://github.com/n0mad1k/isaac/wiki/Remote-Access#optional-cloudflare-access-authentication)** | Edge authentication for public-facing deployments |
 
 ---
+
+### Permapeople lookup
+
+Create an API key under **My API keys** in your [Permapeople account](https://permapeople.org/knowledgebase/api-docs/).
+Set both values in `docker/.env` or, for a manual installation, `backend/.env`.
+
+```dotenv
+PERMAPEOPLE_KEY_ID=
+PERMAPEOPLE_KEY_SECRET=
+```
+
+From `docker/`, run `docker compose up -d --build` after installing the update.
+For a manual installation, rebuild the frontend and restart the backend.
+Without keys you can still enter plant and seed data manually.
+
+1. Open **Garden → Seeds** or **Garden → Plants**. Add a record or edit an existing one.
+2. Expand **Look up on Permapeople** and search for a plant or variety. Try the botanical name if a local name returns no results. Isaac sends your search term to Permapeople through the backend. **Show companion plants** uses the public plant ID.
+3. Review the result. Existing values, including form defaults, are unchecked. Select any replacements explicitly. **Apply selected fields** fills the form and appends the source to Notes. Check the seed packet and save to keep the data locally.
+4. For indoor starts, select the saved seed in **Garden → Batches → New batch**. If the indoor start specifies weeks before the last frost, **Use suggested dates** fills editable dates based on the configured last frost. Check the year, temperature and local forecast before planting. The suggestion does not activate reminders by itself.
+
+Fields vary by record. A moisture preference alone does not determine a watering interval. Set care reminders separately. Search and companion previews show up to 12 results each.
+
+Permapeople data is provided under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Keep attribution and share adapted data under the same license when redistributing it. See the [API terms](https://permapeople.org/knowledgebase/api-docs/) for commercial access.
 
 ### ntfy push notifications
 

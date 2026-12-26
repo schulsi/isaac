@@ -6,6 +6,7 @@ This fork uses upstream 1.96.3 as its starting point. The numbered entries below
 
 ### Added
 
+- Optional Permapeople search for plants and seeds, selective field import with source attribution, companion previews and frost-based sowing suggestions.
 - DWD municipal weather warnings, DWD ICON forecasts via Open-Meteo, German location defaults, metric displays and euro formatting.
 - Indoor seed batches with stage confirmations, hardening checks, outdoor bed placement and harvest history.
 - Planting and care reminders with per-planting delivery options and rain thresholds for outdoor watering.

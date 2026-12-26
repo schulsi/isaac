@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     awn_app_key: Optional[str] = Field(default=None, description="Ambient Weather Application Key")
     weather_poll_interval: int = 300  # seconds (5 minutes)
 
+    permapeople_key_id: str = Field(default="", repr=False)
+    permapeople_key_secret: str = Field(default="", repr=False)
+
     # Optional ntfy push notifications
     ntfy_server: str = "https://ntfy.sh"
     ntfy_topic: str = ""
