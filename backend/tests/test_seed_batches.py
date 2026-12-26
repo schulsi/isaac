@@ -51,6 +51,34 @@ class SeedBatchTest(IsolatedAsyncioTestCase):
         self.assertEqual((await self.read())["target"], date(2027, 5, 6))
         await self.change("2027-05-10")
 
+    async def test_row_spacing_reservation_and_transplant(self):
+        async with self.sessions() as db:
+            seed = await db.get(Seed, 1)
+            seed.spacing, seed.row_spacing = "30–40 cm", "0,6 m"
+            bed = await db.get(GardenBed, 1)
+            bed.bed_type = "row"
+            bed.layout_cm = dict(width=60, length=90, row=30, column=10)
+            await db.commit()
+        await self.harden()
+        with self.assertRaisesRegex(HTTPException, "Only 4"):
+            await self.change("2027-05-10", action="edit", reservation_bed_id=1, reserve_count=5)
+        await self.change("2027-05-10", action="edit", reservation_bed_id=1, reserve_count=4)
+        await self.change("2027-05-20", count=4, bed_id=1)
+        async with self.sessions() as db:
+            cells = (await db.scalars(select(BedPlanting))).all()
+            self.assertEqual({(p.grid_row, p.grid_col) for p in cells}, {(0, 0), (0, 3), (2, 0), (2, 3)})
+            self.assertFalse(any(p.reserved for p in cells))
+
+    async def test_mixed_spacing_blocks_anchor(self):
+        async with self.sessions() as db:
+            db.add(BedPlanting(bed_id=1, seed_id=1, grid_row=0, grid_col=0, spacing_cm=40))
+            await db.commit()
+        with self.assertRaisesRegex(HTTPException, "spacing"):
+            await self.change("2027-02-01", action="edit", reservation_bed_id=1,
+                              reserve_count=1, first_cell=(0, 1))
+        await self.change("2027-02-01", action="edit", reservation_bed_id=1,
+                          reserve_count=1, first_cell=(1, 1))
+
     async def test_harden_transplant_harvest_finish(self):
         await self.harden()
         batch = await self.read()

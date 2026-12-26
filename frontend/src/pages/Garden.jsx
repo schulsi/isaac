@@ -1125,7 +1125,7 @@ function LayoutTab({ showBatches }) {
   }
   const saveBed = form => save(async () => {
     const {id, name, bed_type, width, length, row, column, x_position, y_position} = form
-    const data = {name:name.trim(),bed_type,x_position,y_position,layout_cm:{width,length,row,column}}
+    const data = {name:name.trim(),bed_type,spacing_type:form.spacing_type || 'custom',x_position,y_position,layout_cm:{width,length,row,column}}
     const res = id ? await updateGardenBed(id,data) : await createGardenBed(data)
     select(res.data)
     setEditor(null)

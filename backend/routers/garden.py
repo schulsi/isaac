@@ -883,7 +883,7 @@ def _set_dimensions(bed, data):
         for key, column in (("width", "width_inches"), ("length", "length_inches"),
                             ("column", "plant_spacing_inches"), ("row", "row_spacing_inches")):
             setattr(bed, column, round(bed.layout_cm[key] / 2.54))
-        bed.spacing_type = "custom"
+        bed.spacing_type = "row" if bed.bed_type == "row" or bed.spacing_type == "row" else "custom"
     elif data.model_fields_set.intersection({"width_inches", "length_inches", "plant_spacing_inches", "row_spacing_inches"}):
         bed.layout_cm = None
 
@@ -927,6 +927,7 @@ def _serialize_bed(bed: GardenBed) -> dict:
                 "archived": not p.is_active,
                 "latin_name": p.seed.latin_name if p.seed else p.plant.latin_name if p.plant else None,
                 "spacing_cm": p.spacing_cm,
+                "row_spacing": p.seed.row_spacing if p.seed else None,
                 "spacing": p.seed.spacing if p.seed else p.plant.plant_spacing if p.plant else None,
                 "created_at": p.created_at.isoformat() if p.created_at else None,
             }

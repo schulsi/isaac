@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { fmt, label, intersects, placementAdvice } from '../gardenPlan'
+import { fmt, label, intersects, placementAdvice, rowBed, spacingMask } from '../gardenPlan'
 import { CareSummary } from './GardenCare'
 
 const chip = 'px-3 py-2 rounded-lg text-sm bg-surface-soft hover:bg-surface-hover'
@@ -56,6 +56,10 @@ export function GardenMap({ beds, selected, select, date, position }) {
                   top: (active ? drag.y : b.y_position) * scale,
                   width: d.width * scale,
                   height: d.length * scale,
+                  ...(rowBed(b) && {
+                    backgroundImage: 'linear-gradient(transparent 78%, rgba(120,74,19,.55) 78%)',
+                    backgroundSize: '100% ' + 100 / b.rows + '%',
+                  }),
                 }}
                 onClick={() => select(b)}
                 onPointerDown={(e) => {
@@ -144,7 +148,13 @@ export function BedEditor({ initial, save, close, types, error, saving }) {
         </label>
         <label className="block text-sm">
           Type
-          <select className={input} value={form.bed_type} onChange={(e) => update({ bed_type: e.target.value })}>
+          <select
+            className={input}
+            value={form.bed_type}
+            onChange={(e) =>
+              update({ bed_type: e.target.value, spacing_type: e.target.value === 'row' ? 'row' : 'custom' })
+            }
+          >
             {types.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
@@ -152,11 +162,21 @@ export function BedEditor({ initial, save, close, types, error, saving }) {
             ))}
           </select>
         </label>
+        {form.bed_type !== 'row' && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={rowBed(form)}
+              onChange={(e) => update({ spacing_type: e.target.checked ? 'row' : 'custom' })}
+            />
+            Plant in rows
+          </label>
+        )}
         <div className="grid grid-cols-2 gap-3">
           {Object.entries({
             width: 'Width',
             length: 'Length',
-            column: 'Plant spacing',
+            column: rowBed(form) ? 'Within row' : 'Plant spacing',
             row: 'Row spacing',
             x_position: 'From left',
             y_position: 'From top',
@@ -207,6 +227,7 @@ export function Advice({ bed, form, setForm, chart, crop }) {
     name: crop.name,
     latin_name: crop.latin_name,
     spacing: crop.spacing || crop.plant_spacing,
+    row_spacing: crop.row_spacing,
   }
   const advice = placementAdvice(bed, candidate, chart)
   const current = advice.at(form.grid_row, form.grid_col)
@@ -216,6 +237,7 @@ export function Advice({ bed, form, setForm, chart, crop }) {
         <span>
           {candidate.spacing ? 'Crop spacing · ' + candidate.spacing : 'Placement'} · {bed.layout_cm.column} ×{' '}
           {bed.layout_cm.row} cm grid
+          {rowBed(bed) && crop.row_spacing && ' · Row spacing: ' + crop.row_spacing}
         </span>
         <button
           type="button"
@@ -223,7 +245,7 @@ export function Advice({ bed, form, setForm, chart, crop }) {
           onClick={() => {
             const pick = advice.best()
             if (pick) setForm({ ...form, grid_row: pick.grid_row, grid_col: pick.grid_col })
-            else window.alert('No free cell for these dates.')
+            else window.alert('No cell fits these dates and spacing.')
           }}
         >
           Suggest a spot
@@ -266,6 +288,12 @@ export function BedDetail({
 }) {
   const [moving, setMoving] = useState(null)
   const active = cellsAt(bed, date)
+  const inRows = rowBed(bed)
+  const { blocked } = spacingMask(
+    bed,
+    active.filter((p) => !p.archived && p.id !== moving),
+    active.find((p) => p.id === moving),
+  )
   const map = new Map(active.map((p) => [p.grid_row * bed.cols + p.grid_col, p]))
   const year = Number(date.slice(0, 4))
   const d = bed.layout_cm
@@ -303,7 +331,11 @@ export function BedDetail({
         <div className="mr-auto">
           <h3 className="text-lg font-semibold">{bed.name}</h3>
           <p className="text-xs text-muted">
-            {d.width} × {d.length} cm · {bed.rows} rows × {bed.cols} columns · {d.column} × {d.row} cm spacing
+            {bed.bed_type.replaceAll('_', ' ')} · {d.width} × {d.length} cm · {bed.rows} rows × {bed.cols} columns
+            ·{' '}
+            {inRows
+              ? d.column + ' cm within rows · ' + d.row + ' cm between rows'
+              : d.column + ' × ' + d.row + ' cm grid'}
           </p>
         </div>
         <button className={chip} onClick={edit}>
@@ -393,48 +425,68 @@ export function BedDetail({
           <span>Drag to move or tap a crop, then an empty cell.</span>
         )}
       </div>
+      <p className="text-xs text-muted">
+        Striped cells mark spacing buffers. Manual placement is possible with a warning.
+      </p>
       <div className="overflow-auto max-h-[55vh] rounded-xl bg-surface-soft p-3">
         <div
           className="grid gap-1"
-          style={{ gridTemplateColumns: 'repeat(' + bed.cols + ',' + cellSize + 'px)', width: 'max-content' }}
+          style={{
+            gridTemplateColumns: (inRows ? '5rem ' : '') + 'repeat(' + bed.cols + ',' + cellSize + 'px)',
+            rowGap: inRows ? 14 : 4,
+            width: 'max-content',
+          }}
         >
           {Array.from({ length: Math.min(rowsPerPage, bed.rows - startRow) * bed.cols }, (_, i) => {
             const index = startRow * bed.cols + i,
               row = Math.floor(index / bed.cols),
               col = index % bed.cols
             const p = map.get(index)
-            const title = (p ? label(p) : 'Empty') + ' (' + row + ',' + col + ')'
+            const buffer = !p && blocked[index] === 1
+            const title = (p ? label(p) : buffer ? 'Spacing buffer' : 'Empty') + ' (' + row + ',' + col + ')'
             return (
-              <button
-                key={index}
-                title={title}
-                aria-label={title}
-                disabled={p?.archived}
-                draggable={!!p && !p.archived}
-                onDragStart={(e) => e.dataTransfer.setData('application/x-isaac-cell', String(p.id))}
-                onDragOver={(e) => {
-                  if (!p) e.preventDefault()
-                }}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  if (!p) drop(Number(e.dataTransfer.getData('application/x-isaac-cell')), row, col)
-                }}
-                onClick={() =>
-                  p ? setMoving(moving === p.id ? null : p.id) : moving ? drop(moving, row, col) : open(row, col)
-                }
-                style={{ height: rowSize }}
-                className={
-                  'rounded-lg text-xs truncate px-1 border ' +
-                  (!p
-                    ? 'border-dashed border-subtle hover:bg-surface-hover text-muted'
-                    : 'text-white ' +
-                      (p.reserved ? 'bg-sky-800 ' : 'bg-emerald-800 ') +
-                      (conflict.has(p.id) ? 'border-amber-400 ' : 'border-transparent ') +
-                      (moving === p.id ? 'ring-2 ring-sky-400' : ''))
-                }
-              >
-                {p ? label(p) : '+'}
-              </button>
+              <React.Fragment key={index}>
+                {inRows && col === 0 && (
+                  <span className="sticky left-0 z-10 rounded-l-lg bg-amber-900 text-amber-50 flex items-center justify-center text-xs font-medium">
+                    Row {row + 1}
+                  </span>
+                )}
+                <button
+                  title={title}
+                  aria-label={title}
+                  disabled={p?.archived}
+                  draggable={!!p && !p.archived}
+                  onDragStart={(e) => e.dataTransfer.setData('application/x-isaac-cell', String(p.id))}
+                  onDragOver={(e) => {
+                    if (!p) e.preventDefault()
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    if (!p) drop(Number(e.dataTransfer.getData('application/x-isaac-cell')), row, col)
+                  }}
+                  onClick={() =>
+                    p ? setMoving(moving === p.id ? null : p.id) : moving ? drop(moving, row, col) : open(row, col)
+                  }
+                  style={{
+                    height: rowSize,
+                    backgroundImage: buffer
+                      ? 'repeating-linear-gradient(135deg, transparent 0 5px, rgba(217,150,35,.28) 5px 8px)'
+                      : undefined,
+                  }}
+                  className={
+                    'rounded-lg text-xs truncate px-1 border ' +
+                    (!p
+                      ? (inRows ? 'bg-amber-700/10 ' : '') +
+                        'border-dashed border-subtle hover:bg-surface-hover text-muted'
+                      : 'text-white ' +
+                        (p.reserved ? 'bg-sky-800 ' : 'bg-emerald-800 ') +
+                        (conflict.has(p.id) ? 'border-amber-400 ' : 'border-transparent ') +
+                        (moving === p.id ? 'ring-2 ring-sky-400' : ''))
+                  }
+                >
+                  {p ? label(p) : buffer ? '·' : '+'}
+                </button>
+              </React.Fragment>
             )
           })}
         </div>

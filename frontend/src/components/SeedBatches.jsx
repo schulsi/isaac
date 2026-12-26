@@ -50,7 +50,7 @@ function BatchForm({ batch, existing, action, today, frost, seeds, beds, close, 
   const [saving, setSaving] = useState(false)
   const update = patch => set(old => ({ ...old, ...patch }))
   const selectedBed = beds.find(b=>b.id===Number(form.reservation_bed_id))
-  const spaces = b => freeSpaces(b, transplant ? form.when : form.outdoor_date,form.bed_until,batch?.id)
+  const spaces = b => freeSpaces(b, transplant ? form.when : form.outdoor_date,form.bed_until,batch?.id,selectedSeed || batch || {})
   const selectedSeed = seeds.find(s => s.id === Number(form.seed_id))
   const suggestion = creation && !existing && sowingWindow(selectedSeed?.indoor_start, frost, today)
   const enabled = getSetting('notify_plant_care').split(',')

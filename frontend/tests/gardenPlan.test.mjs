@@ -41,7 +41,7 @@ test('placement evaluates German crop names, spacing, crop family, neighbours an
     { name: 'Tomate', planted_date: '2027-05-05', spacing_cm: 40 },
     { tomato: { companions: ['basil'], antagonists: ['fennel'] } },
   )
-  assert.equal(advice.best().grid_col, 2)
+  assert.equal(advice.best(), undefined)
   assert.equal(advice.at(0, 0).score, -Infinity)
   assert.match(advice.at(0, 1).warnings.join(' '), /Too close.*Avoid next to Fenchel.*Crop rotation/)
   assert.equal(advice.previous.id, 3)
@@ -91,4 +91,20 @@ test('peak demand counts only simultaneous batches at a location', () => {
     ),
     [{ location: 'Window', peak: 9, date: '2027-03-01' }],
   )
+})
+
+test('row beds skip close rows, honour anchors and distinguish grid beds', () => {
+  const field = { rows: 3, cols: 6, layout_cm: { row: 30, column: 10 }, bed_type: 'row', plantings: [] }
+  const crop = { spacing: '30–40 cm', row_spacing: '0,6 m', name: 'Tomato' }
+  const capacity = (b, cell) => freeSpaces(b, '2027-05-01', null, null, crop, cell)
+  assert.equal(capacity(field), 4)
+  assert.equal(capacity(field, [1, 2]), 2)
+  assert.equal(capacity({ ...field, bed_type: 'raised_bed' }), 6)
+  field.plantings.push({ id: 1, grid_row: 0, grid_col: 0, spacing: '16 inches', name: 'Pepper' })
+  assert.equal(capacity(field, [0, 4]), 0)
+  assert.equal(capacity(field, [1, 5]), 0)
+  assert.equal(capacity(field), 3)
+  const advice = placementAdvice(field, crop, {})
+  assert.equal(advice.best().grid_col, 5)
+  assert.match(advice.at(1, 5).warnings.join(' '), /Rows too close/)
 })

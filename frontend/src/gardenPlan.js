@@ -5,13 +5,6 @@ export const fmt = (date) => date?.split('-').reverse().join('.') || '–'
 export const intersects = (p, from, until) =>
   (!p.planted_date || !until || p.planted_date <= until) &&
   (!p.occupied_until || !from || p.occupied_until >= from)
-export const freeSpaces = (bed, from, until, batchId) => {
-  const cells = bed.plantings.filter(
-    (p) => !p.archived && (!batchId || p.batch_id !== batchId) && intersects(p, from, until),
-  )
-  return bed.rows * bed.cols - new Set(cells.map((p) => p.grid_row + ':' + p.grid_col)).size
-}
-
 const aliases = {
   tomate: 'tomato',
   tomaten: 'tomato',
@@ -65,12 +58,76 @@ function crop(p) {
 }
 const family = (key) => families.find((group) => group.split(' ').includes(key)) || key
 
+export const rowBed = (bed) => bed.bed_type === 'row' || bed.spacing_type === 'row'
+
 function distance(text) {
-  const m = text?.match(/^\s*(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(cm|inch|in\b|"|m\b)/i)
+  const m = text?.match(
+    /^\s*(\d+(?:[.,]\d+)?)(?:\s*[-–—]\s*\d+(?:[.,]\d+)?)?\s*(cm|mm|inch|in\b|"|″|m\b|feet|foot|ft\b|')/i,
+  )
   if (!m) return 0
-  return Number(m[1].replace(',', '.')) * ({ cm: 1, m: 100 }[m[2].toLowerCase()] || 2.54)
+  return (
+    Number(m[1].replace(',', '.')) *
+    ({ cm: 1, mm: 0.1, m: 100, feet: 30.48, foot: 30.48, ft: 30.48, "'": 30.48 }[m[2].toLowerCase()] || 2.54)
+  )
 }
 
+const minimum = (p) => Number(p.spacing_cm) || distance(p.spacing || p.plant_spacing)
+
+// Mirror spacing_slots on the server. Paint spans rather than comparing every pair of cells.
+export function spacingMask(bed, neighbours, candidate = {}) {
+  const { rows, cols, layout_cm: d } = bed
+  const blocked = new Uint8Array(rows * cols)
+  const radius = minimum(candidate)
+  const gap = rowBed(bed) ? distance(candidate.row_spacing) : 0
+  const singleCell = radius <= Math.min(d.column, d.row) && gap <= d.row
+  function mark(r, c, other = candidate) {
+    if (other === candidate && singleCell) {
+      blocked[r * cols + c] = 1
+      return
+    }
+    const spacing = Math.max(radius, minimum(other))
+    const between = rowBed(bed) ? Math.max(gap, distance(other.row_spacing)) : 0
+    const reach = Math.ceil(Math.max(spacing, between) / d.row)
+    for (let y = Math.max(0, r - reach); y <= Math.min(rows - 1, r + reach); y++) {
+      const dy = Math.abs(y - r) * d.row
+      if (y !== r && dy + 1e-8 < between) {
+        blocked.fill(1, y * cols, (y + 1) * cols)
+      } else if (y === r || dy + 1e-8 < spacing) {
+        const width = Math.max(
+          0,
+          Math.ceil((Math.sqrt(Math.max(0, spacing ** 2 - dy ** 2)) - 1e-8) / d.column) - 1,
+        )
+        blocked.fill(1, y * cols + Math.max(0, c - width), y * cols + Math.min(cols, c + width + 1))
+      }
+    }
+  }
+  for (const p of neighbours) mark(p.grid_row, p.grid_col, p)
+  return { blocked, mark }
+}
+
+export function freeSpaces(bed, from, until, batchId, candidate = {}, firstCell = null) {
+  const others = bed.plantings.filter(
+    (p) => !p.archived && (!batchId || p.batch_id !== batchId) && intersects(p, from, until),
+  )
+  const { blocked, mark } = spacingMask(bed, others, candidate)
+  const preferred = firstCell
+    ? [firstCell]
+    : batchId
+      ? bed.plantings.filter((p) => !p.archived && p.batch_id === batchId).map((p) => [p.grid_row, p.grid_col])
+      : []
+  let count = 0
+  for (const [r, c] of preferred) {
+    if (blocked[r * bed.cols + c]) return 0
+    mark(r, c)
+    count++
+  }
+  for (let i = 0; i < blocked.length; i++) {
+    if (blocked[i]) continue
+    count++
+    mark(Math.floor(i / bed.cols), i % bed.cols)
+  }
+  return count
+}
 // Rank legal positions using neighbours during the requested interval and the previous season.
 export function placementAdvice(bed, candidate, chart) {
   const key = crop(candidate)
@@ -85,7 +142,6 @@ export function placementAdvice(bed, candidate, chart) {
       day(candidate.planted_date) - day(p.occupied_until) <= 365 &&
       family(crop(p)) === family(key),
   )
-  const occupied = new Set(neighbours.map((p) => p.grid_row * bed.cols + p.grid_col))
   const at = (row, col) => {
     const warnings = new Set()
     let score = 0
@@ -93,12 +149,13 @@ export function placementAdvice(bed, candidate, chart) {
       const dr = Math.abs(row - p.grid_row),
         dc = Math.abs(col - p.grid_col)
       if (!dr && !dc) return { score: -Infinity, warnings: ['Occupied during these dates'] }
-      const spacing = Math.max(
-        candidate.spacing_cm || distance(candidate.spacing),
-        p.spacing_cm || distance(p.spacing),
-      )
-      if (Math.hypot(dr * bed.layout_cm.row, dc * bed.layout_cm.column) < spacing) {
-        warnings.add('Too close to ' + label(p) + ' · allow ' + spacing.toFixed(0) + ' cm')
+      const spacing = Math.max(minimum(candidate), minimum(p))
+      const gap = rowBed(bed) ? Math.max(distance(candidate.row_spacing), distance(p.row_spacing)) : 0
+      if (dr && dr * bed.layout_cm.row + 1e-8 < gap) {
+        warnings.add('Rows too close to ' + label(p) + ' · allow ' + gap + ' cm')
+        score -= 20
+      } else if (Math.hypot(dr * bed.layout_cm.row, dc * bed.layout_cm.column) + 1e-8 < spacing) {
+        warnings.add('Too close to ' + label(p) + ' · allow ' + spacing.toFixed(1) + ' cm')
         score -= 20
       }
       if (dr > 1 || dc > 1) continue
@@ -117,18 +174,19 @@ export function placementAdvice(bed, candidate, chart) {
     return result
   }
   function best() {
+    const { blocked } = spacingMask(bed, neighbours, candidate)
     // Limit expensive candidate comparisons on very large field grids.
     const stride = Math.max(1, Math.ceil((bed.rows * bed.cols * (neighbours.length + 1)) / 2000000))
     let pick
     for (let r = 0; r < bed.rows; r++)
       for (let c = 0; c < bed.cols; c++) {
-        if ((r * bed.cols + c) % stride) continue
+        if (blocked[r * bed.cols + c] || (r * bed.cols + c) % stride) continue
         const result = at(r, c)
         if (result.score > (pick?.score ?? -Infinity)) pick = result
       }
     if (!pick && stride > 1) {
       for (let i = 0; i < bed.rows * bed.cols; i++) {
-        if (!occupied.has(i)) return at(Math.floor(i / bed.cols), i % bed.cols)
+        if (!blocked[i]) return at(Math.floor(i / bed.cols), i % bed.cols)
       }
     }
     return pick

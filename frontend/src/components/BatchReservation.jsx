@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { getSeedBatches } from '../services/api'
-import { day, iso, fmt, freeSpaces, intersects } from '../gardenPlan'
+import { day, iso, fmt, freeSpaces, rowBed } from '../gardenPlan'
 
 const input = 'block w-full bg-surface-soft text-primary px-3 py-2 rounded'
 
@@ -18,9 +18,8 @@ export default function BatchReservation({ bed, cell, reserve, saving, cancel })
     ))).catch(() => setFailed(true))
   }, [])
 
-  const capacity = freeSpaces(bed, start, end)
-  const blocked = cell && bed.plantings.some(p => !p.archived && p.grid_row === cell[0] &&
-    p.grid_col === cell[1] && intersects(p, start, end))
+  const capacity = freeSpaces(bed, start, end, null, batch || {}, cell)
+  const blocked = cell && !capacity
 
   function submit(e) {
     e.preventDefault()
@@ -57,11 +56,13 @@ export default function BatchReservation({ bed, cell, reserve, saving, cancel })
       <label className="block">Last day in bed (optional)
         <input type="date" className={input} min={start} value={end} onChange={e => setEnd(e.target.value)} />
       </label>
+      <p>Plant spacing · {batch.spacing || 'Bed grid'}
+        {rowBed(bed) && ' · Rows: ' + (batch.row_spacing || bed.layout_cm.row + ' cm')}</p>
       <label className="block">Places in {bed.name} · {capacity} free
         <input required type="number" className={input} min={1} max={Math.min(batch.count, capacity)}
           value={count} onChange={e => setCount(e.target.value)} />
       </label>
-      {blocked && <p role="alert">The selected cell is occupied during this period. Change dates or choose another cell.</p>}
+      {blocked && <p role="alert">This cell is occupied or too close to another planting. Change dates or choose another cell.</p>}
       <p>This updates the batch’s outdoor date. Confirm transplanting later in Batches.</p>
     </>}
     <div className="flex gap-2">

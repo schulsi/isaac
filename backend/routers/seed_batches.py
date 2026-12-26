@@ -80,6 +80,7 @@ def serialize(event, frost, low, today):
     stage = batch["stage"]
     return {
         **batch, "id": event.id, "revision": event.batch_revision, "seed_id": event.seed_id,
+        "spacing": event.seed.spacing, "row_spacing": event.seed.row_spacing,
         "name": event.seed.name, "variety": event.seed.variety, "plant_id": event.plant_id,
         "start_date": event.start_date, "label": LABELS[stage], "prompt": PROMPTS.get(stage),
         "target": target_date(batch, frost),
