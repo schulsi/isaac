@@ -126,7 +126,7 @@ and plant spacings in centimetres. The overview uses a 50 cm grid. Drag
 beds into place or edit their offsets. Existing beds may initially overlap.
 The detail grid uses larger tap targets and shows one place per cell.
 
-- Select **Row** as the bed type or enable **Plant in rows** on another bed. Numbered rows run across the width. The grid defines possible positions. Striped cells show spacing buffers on the selected day.
+- Select **Row** as the bed type or enable **Plant in rows** on another bed. Choose **Row direction** to run numbered rows across the width (default) or along the length. Changing direction keeps each plant’s row number and position within that row. Move any placements that would end up outside the new grid before changing direction. The grid defines possible positions. Striped cells show spacing buffers on the selected day.
 - Automatic reservations and transplanting use the larger minimum plant spacing of each pair. In row mode, separate rows must also honour both crops’ row spacing. Use explicit units such as `30 cm` or `12 inches`. Ranges use the lower bound. Missing or unreadable values fall back to the grid.
 - Capacity reflects automatic placement starting with the selected cell and filling in row order. A different starting cell can change the result. Manual moves can override spacing warnings. Resolve any conflicts before confirming a transplant.
 - Choose a month to see the crops planned for that month. Set the exact date to inspect a succession. Monthly counts include each cell used at any point in that month once.

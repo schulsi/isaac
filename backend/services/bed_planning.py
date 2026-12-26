@@ -22,8 +22,12 @@ def dimensions(bed):
 
 def grid(bed):
     d = dimensions(bed)
-    return (max(1, round(d["length"] * 100) // round(d["row"] * 100)),
-            max(1, round(d["width"] * 100) // round(d["column"] * 100)))
+    # Coordinates always identify a planting row and a position along it.
+    across, along = d["length"], d["width"]
+    if (bed.bed_type == "row" or bed.spacing_type == "row") and d.get("row_direction") == "vertical":
+        across, along = along, across
+    return (max(1, round(across * 100) // round(d["row"] * 100)),
+            max(1, round(along * 100) // round(d["column"] * 100)))
 
 
 async def lock_bed(db, bed_id):

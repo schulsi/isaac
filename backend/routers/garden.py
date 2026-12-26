@@ -129,6 +129,7 @@ class JournalEntryUpdate(BaseModel):
 # --- Garden Bed Schemas ---
 
 class MetricLayout(BaseModel):
+    row_direction: Literal["horizontal", "vertical"] = "horizontal"
     width: float = Field(ge=2.54, le=3048)
     length: float = Field(ge=2.54, le=3048)
     column: float = Field(ge=2.54, le=304.8)

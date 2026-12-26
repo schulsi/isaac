@@ -5,6 +5,8 @@ import { CareSummary } from './GardenCare'
 
 const chip = 'px-3 py-2 rounded-lg text-sm bg-surface-soft hover:bg-surface-hover'
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const verticalRows = (bed) => rowBed(bed) && bed.layout_cm.row_direction === 'vertical'
+const fit = (size, step) => Math.max(1, Math.floor(Math.round(size * 100) / Math.round(step * 100)))
 const cellsAt = (bed, date) => bed.plantings.filter((p) => intersects(p, date, date))
 
 export function GardenMap({ beds, selected, select, date, position }) {
@@ -39,6 +41,7 @@ export function GardenMap({ beds, selected, select, date, position }) {
           {beds.map((b) => {
             const active = drag?.bed.id === b.id
             const d = b.layout_cm
+            const vertical = verticalRows(b)
             return (
               <button
                 key={b.id}
@@ -57,8 +60,11 @@ export function GardenMap({ beds, selected, select, date, position }) {
                   width: d.width * scale,
                   height: d.length * scale,
                   ...(rowBed(b) && {
-                    backgroundImage: 'linear-gradient(transparent 78%, rgba(120,74,19,.55) 78%)',
-                    backgroundSize: '100% ' + 100 / b.rows + '%',
+                    backgroundImage:
+                      'linear-gradient(' +
+                      (vertical ? 'to right' : 'to bottom') +
+                      ', transparent 78%, rgba(120,74,19,.55) 78%)',
+                    backgroundSize: vertical ? 100 / b.rows + '% 100%' : '100% ' + 100 / b.rows + '%',
                   }),
                 }}
                 onClick={() => select(b)}
@@ -78,14 +84,17 @@ export function GardenMap({ beds, selected, select, date, position }) {
                 <span
                   className="absolute inset-0 grid gap-px opacity-25"
                   style={{
-                    gridTemplateColumns: 'repeat(' + b.cols + ',1fr)',
-                    gridTemplateRows: 'repeat(' + b.rows + ',1fr)',
+                    gridTemplateColumns: 'repeat(' + (vertical ? b.rows : b.cols) + ',1fr)',
+                    gridTemplateRows: 'repeat(' + (vertical ? b.cols : b.rows) + ',1fr)',
                   }}
                 >
                   {cellsAt(b, date).map((p) => (
                     <span
                       key={p.id}
-                      style={{ gridColumn: p.grid_col + 1, gridRow: p.grid_row + 1 }}
+                      style={{
+                        gridColumn: (vertical ? p.grid_row : p.grid_col) + 1,
+                        gridRow: (vertical ? p.grid_col : p.grid_row) + 1,
+                      }}
                       className={p.reserved ? 'bg-sky-300' : 'bg-green-300'}
                     />
                   ))}
@@ -122,6 +131,7 @@ export function GardenMap({ beds, selected, select, date, position }) {
 
 export function BedEditor({ initial, save, close, types, error, saving }) {
   const [form, set] = useState(initial)
+  const vertical = rowBed(form) && form.row_direction === 'vertical'
   const update = (patch) => set((old) => ({ ...old, ...patch }))
   const input = 'block w-full mt-1 p-2 rounded-lg bg-surface-soft text-primary'
   return (
@@ -172,6 +182,19 @@ export function BedEditor({ initial, save, close, types, error, saving }) {
             Plant in rows
           </label>
         )}
+        {rowBed(form) && (
+          <label className="block text-sm">
+            Row direction
+            <select
+              className={input}
+              value={form.row_direction || 'horizontal'}
+              onChange={(e) => update({ row_direction: e.target.value })}
+            >
+              <option value="horizontal">↔ Across the width</option>
+              <option value="vertical">↕ Along the length</option>
+            </select>
+          </label>
+        )}
         <div className="grid grid-cols-2 gap-3">
           {Object.entries({
             width: 'Width',
@@ -198,8 +221,8 @@ export function BedEditor({ initial, save, close, types, error, saving }) {
         </div>
         {form.row > 0 && form.column > 0 && (
           <p className="text-sm text-secondary">
-            {Math.max(1, Math.floor(form.length / form.row))} rows ×{' '}
-            {Math.max(1, Math.floor(form.width / form.column))} columns
+            {fit(vertical ? form.width : form.length, form.row)} rows ×{' '}
+            {fit(vertical ? form.length : form.width, form.column)} {rowBed(form) ? 'places per row' : 'columns'}
           </p>
         )}
         {error && (
@@ -289,6 +312,7 @@ export function BedDetail({
   const [moving, setMoving] = useState(null)
   const active = cellsAt(bed, date)
   const inRows = rowBed(bed)
+  const vertical = verticalRows(bed)
   const { blocked } = spacingMask(
     bed,
     active.filter((p) => !p.archived && p.id !== moving),
@@ -331,10 +355,15 @@ export function BedDetail({
         <div className="mr-auto">
           <h3 className="text-lg font-semibold">{bed.name}</h3>
           <p className="text-xs text-muted">
-            {bed.bed_type.replaceAll('_', ' ')} · {d.width} × {d.length} cm · {bed.rows} rows × {bed.cols} columns
-            ·{' '}
+            {bed.bed_type.replaceAll('_', ' ')} · {d.width} × {d.length} cm · {bed.rows} rows × {bed.cols}{' '}
+            {inRows ? 'places per row' : 'columns'}·{' '}
             {inRows
-              ? d.column + ' cm within rows · ' + d.row + ' cm between rows'
+              ? (vertical ? '↕ Lengthwise' : '↔ Across') +
+                ' · ' +
+                d.column +
+                ' cm within rows · ' +
+                d.row +
+                ' cm between rows'
               : d.column + ' × ' + d.row + ' cm grid'}
           </p>
         </div>
@@ -432,8 +461,17 @@ export function BedDetail({
         <div
           className="grid gap-1"
           style={{
-            gridTemplateColumns: (inRows ? '5rem ' : '') + 'repeat(' + bed.cols + ',' + cellSize + 'px)',
-            rowGap: inRows ? 14 : 4,
+            ...(vertical
+              ? {
+                  gridAutoFlow: 'column',
+                  gridTemplateRows: '2rem repeat(' + bed.cols + ',' + cellSize + 'px)',
+                  gridAutoColumns: Math.max(60, rowSize) + 'px',
+                  columnGap: 14,
+                }
+              : {
+                  gridTemplateColumns: (inRows ? '5rem ' : '') + 'repeat(' + bed.cols + ',' + cellSize + 'px)',
+                  rowGap: inRows ? 14 : 4,
+                }),
             width: 'max-content',
           }}
         >
@@ -447,7 +485,12 @@ export function BedDetail({
             return (
               <React.Fragment key={index}>
                 {inRows && col === 0 && (
-                  <span className="sticky left-0 z-10 rounded-l-lg bg-amber-900 text-amber-50 flex items-center justify-center text-xs font-medium">
+                  <span
+                    className={
+                      'sticky z-10 bg-amber-900 text-amber-50 flex items-center justify-center text-xs font-medium ' +
+                      (vertical ? 'top-0 rounded-t-lg' : 'left-0 rounded-l-lg')
+                    }
+                  >
                     Row {row + 1}
                   </span>
                 )}
@@ -468,7 +511,7 @@ export function BedDetail({
                     p ? setMoving(moving === p.id ? null : p.id) : moving ? drop(moving, row, col) : open(row, col)
                   }
                   style={{
-                    height: rowSize,
+                    height: vertical ? cellSize : rowSize,
                     backgroundImage: buffer
                       ? 'repeating-linear-gradient(135deg, transparent 0 5px, rgba(217,150,35,.28) 5px 8px)'
                       : undefined,

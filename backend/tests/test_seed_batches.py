@@ -51,6 +51,21 @@ class SeedBatchTest(IsolatedAsyncioTestCase):
         self.assertEqual((await self.read())["target"], date(2027, 5, 6))
         await self.change("2027-05-10")
 
+    async def test_vertical_rows_use_length_and_protect_reservations(self):
+        layout = dict(width=120, length=240, row=60, column=30, row_direction="vertical")
+        async with self.sessions() as db:
+            bed = await garden.update_garden_bed(1, garden.GardenBedUpdate(
+                bed_type="row", layout_cm=layout), db)
+            self.assertEqual((bed["rows"], bed["cols"]), (2, 8))
+        await self.change("2027-02-01", action="edit", reservation_bed_id=1, reserve_count=8)
+        async with self.sessions() as db:
+            bed = await db.get(GardenBed, 1)
+            self.assertEqual(bed.layout_cm["row_direction"], "vertical")
+            self.assertEqual({(p.grid_row, p.grid_col) for p in bed.plantings}, {(0, i) for i in range(8)})
+            layout["row_direction"] = "horizontal"
+            with self.assertRaises(HTTPException):
+                await garden.update_garden_bed(1, garden.GardenBedUpdate(layout_cm=layout), db)
+
     async def test_row_spacing_reservation_and_transplant(self):
         async with self.sessions() as db:
             seed = await db.get(Seed, 1)

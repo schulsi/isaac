@@ -1125,7 +1125,7 @@ function LayoutTab({ showBatches }) {
   }
   const saveBed = form => save(async () => {
     const {id, name, bed_type, width, length, row, column, x_position, y_position} = form
-    const data = {name:name.trim(),bed_type,spacing_type:form.spacing_type || 'custom',x_position,y_position,layout_cm:{width,length,row,column}}
+    const data = {name:name.trim(),bed_type,spacing_type:form.spacing_type || 'custom',x_position,y_position,layout_cm:{width,length,row,column,row_direction:form.row_direction || 'horizontal'}}
     const res = id ? await updateGardenBed(id,data) : await createGardenBed(data)
     select(res.data)
     setEditor(null)
@@ -1199,11 +1199,11 @@ function LayoutTab({ showBatches }) {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm text-secondary mb-1">Grid Row</label>
+                  <label className="block text-sm text-secondary mb-1">Row (from 0)</label>
                   <input type="number" min="0" max={gridRows - 1} value={plantingForm.grid_row} onChange={(e) => setPlantingForm({ ...plantingForm, grid_row: parseInt(e.target.value) || 0 })} className="w-full bg-surface-soft text-primary px-3 py-2 rounded" />
                 </div>
                 <div>
-                  <label className="block text-sm text-secondary mb-1">Grid Col</label>
+                  <label className="block text-sm text-secondary mb-1">Position in row (from 0)</label>
                   <input type="number" min="0" max={gridCols - 1} value={plantingForm.grid_col} onChange={(e) => setPlantingForm({ ...plantingForm, grid_col: parseInt(e.target.value) || 0 })} className="w-full bg-surface-soft text-primary px-3 py-2 rounded" />
                 </div>
               </div>
