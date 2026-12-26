@@ -316,7 +316,7 @@ async def list_seeds(
 
 
 async def _save_seed(db: AsyncSession, seed: Seed):
-    # The unique constraint also covers removed seeds and concurrent writes.
+    # Let the partial unique index arbitrate concurrent creates and renames.
     name = seed.name
     try:
         await db.commit()
@@ -324,11 +324,9 @@ async def _save_seed(db: AsyncSession, seed: Seed):
         await db.rollback()
         if "UNIQUE constraint failed: seeds.name" not in str(exc.orig):
             raise
-        active = await db.scalar(select(Seed.is_active).where(Seed.name == name))
-        owner = "A removed seed" if active is False else "Another seed"
         raise HTTPException(
             status_code=409,
-            detail=f'{owner} already uses the name “{name}”. Choose a different name, for example by adding the variety.',
+            detail=f'Another active seed already uses the name “{name}”. Choose a different name, for example by adding the variety.',
         ) from None
     await db.refresh(seed)
     return seed

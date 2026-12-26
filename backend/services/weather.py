@@ -363,6 +363,8 @@ class WeatherService:
 
     async def fetch_current_weather(self) -> Optional[Dict[str, Any]]:
         """Fetch current weather from Ambient Weather API"""
+        if config_settings.mqtt_weather_enabled:
+            return None
         if not self.api_key or not self.app_key:
             logger.debug("Ambient Weather API keys not configured - using DWD forecast only")
             return None
@@ -447,8 +449,14 @@ class WeatherService:
 
     async def get_latest_reading(self, db: AsyncSession) -> Optional[WeatherReading]:
         """Get the most recent weather reading from database"""
+        query = select(WeatherReading)
+        if config_settings.mqtt_weather_enabled:
+            cutoff = datetime.utcnow() - timedelta(minutes=config_settings.mqtt_weather_max_age_minutes)
+            query = query.where(WeatherReading.source == "mqtt", WeatherReading.received_at >= cutoff)
+        else:
+            query = query.where(WeatherReading.source.is_distinct_from("mqtt"))
         result = await db.execute(
-            select(WeatherReading).order_by(desc(WeatherReading.reading_time)).limit(1)
+            query.order_by(desc(WeatherReading.reading_time), desc(WeatherReading.id)).limit(1)
         )
         return result.scalar_one_or_none()
 
@@ -478,7 +486,7 @@ class WeatherService:
         rain_inches = await get_threshold(db, "rain_warning_inches")
 
         # Frost warning
-        if reading.temp_outdoor and reading.temp_outdoor <= frost_temp:
+        if reading.temp_outdoor is not None and reading.temp_outdoor <= frost_temp:
             severity = (
                 AlertSeverity.CRITICAL
                 if reading.temp_outdoor <= freeze_temp
@@ -642,6 +650,7 @@ class WeatherService:
             soil_moisture = reading.soil_moisture_4
 
         return {
+            "source": reading.source or "awn",
             "temperature": reading.temp_outdoor,
             "feels_like": reading.feels_like,
             "humidity": reading.humidity_outdoor,

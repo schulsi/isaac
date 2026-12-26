@@ -3,7 +3,7 @@ Settings API Routes
 Runtime-configurable application settings
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import Optional, List
@@ -1627,6 +1627,11 @@ async def reset_all_settings(db: AsyncSession = Depends(get_db), admin: User = D
 
     await db.commit()
     return {"message": "All settings reset to defaults", "count": len(settings)}
+
+
+@router.get("/mqtt/status/")
+async def mqtt_status(request: Request, admin: User = Depends(require_admin)):
+    return request.app.state.mqtt.status()
 
 
 @router.post("/test-ntfy/")

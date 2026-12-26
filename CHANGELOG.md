@@ -6,6 +6,7 @@ This fork uses upstream 1.96.3 as its starting point. The numbered entries below
 
 ### Added
 
+- Optional [MQTT subscriber](docs/mqtt.md) with an admin topic monitor, automatic reconnection and weather observations from a dedicated topic.
 - Optional Permapeople search for plants and seeds, selective field import with source attribution, companion previews and frost-based sowing suggestions.
 - DWD municipal weather warnings, DWD ICON forecasts via Open-Meteo, German location defaults, metric displays and euro formatting.
 - Indoor seed batches with stage confirmations, hardening checks, outdoor bed placement and harvest history.
@@ -20,6 +21,7 @@ This fork uses upstream 1.96.3 as its starting point. The numbered entries below
 
 ### Fixed
 
+- Archived seeds keep their names and planting history. The name becomes available for another active seed immediately. Existing SQLite databases migrate on backend startup.
 - Recovered missing backend packages from the upstream development branch. See [recovery notes](backend/RESTORATION.md) for provenance and remaining limitations.
 - Restored the sale receipt action in the finance view and the settings refresh after team logo uploads.
 

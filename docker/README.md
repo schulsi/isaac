@@ -49,6 +49,8 @@ See `.env.example` for all available options. Key settings:
 | `LATITUDE` / `LONGITUDE` | No | Your location for weather/sunrise data |
 | `ISAAC_PORT` | No | HTTPS port for the web UI (default: 443) |
 | `PERMAPEOPLE_KEY_ID` / `PERMAPEOPLE_KEY_SECRET` | No | Both values enable [plant and seed lookup](../README.md#permapeople-lookup). |
+| `MQTT_HOST` / `MQTT_TOPICS` | No | [Monitor sensor messages](../docs/mqtt.md) from an existing broker. Leave the host empty to disable. |
+| `MQTT_WEATHER_TOPIC` | No | Exact topic for live metric JSON weather observations |
 | `NTFY_TOPIC` | No | Shared topic for reminders. Leave empty to disable push. |
 | `NTFY_SERVER` | No | Server base URL, defaults to `https://ntfy.sh` |
 | `NTFY_TOKEN` | No | Publish token for a protected topic |

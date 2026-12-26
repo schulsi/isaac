@@ -3,7 +3,7 @@ Seed Catalog Models
 Track seed inventory with planting requirements
 """
 
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text, Enum
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text, Enum, Index
 from datetime import datetime
 import enum
 
@@ -40,7 +40,7 @@ class Seed(Base):
     __tablename__ = "seeds"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(100), nullable=False, unique=True)
+    name = Column(String(100), nullable=False)
     latin_name = Column(String(150))  # Scientific/botanical name
     variety = Column(String(100))
     category = Column(Enum(SeedCategory), default=SeedCategory.OTHER)
@@ -110,3 +110,7 @@ class Seed(Base):
 
     def __repr__(self):
         return f"<Seed {self.name}>"
+
+
+# Historical plantings still reference archived seeds by ID.
+active_seed_name = Index("uq_seeds_active_name", Seed.name, unique=True, sqlite_where=Seed.is_active == True)

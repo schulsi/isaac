@@ -13,6 +13,7 @@ from loguru import logger
 from models.database import get_db
 from models.weather import WeatherReading, WeatherAlert, AlertSeverity
 from services.weather import WeatherService, DWDForecastService
+from config import settings as config_settings
 from routers.auth import require_auth
 from models.users import User
 
@@ -35,7 +36,7 @@ class WeatherSummary(BaseModel):
     soil_moisture: Optional[int] = None
     reading_time: Optional[str] = None
     conditions: Optional[str] = None
-    source: Optional[str] = None  # "awn" or "dwd-icon"
+    source: Optional[str] = None  # "awn", "mqtt" or "dwd-icon"
 
 
 class WeatherReadingResponse(BaseModel):
@@ -123,6 +124,11 @@ async def refresh_weather(user: User = Depends(require_auth), db: AsyncSession =
     """Manually trigger a weather data fetch (AWN or DWD ICON fallback)"""
     logger.info("Manual weather refresh triggered by user {}", user.username)
 
+    if config_settings.mqtt_weather_enabled:
+        reading = await weather_service.get_latest_reading(db)
+        if reading:
+            return {"message": "Latest MQTT observation", **weather_service.get_weather_summary(reading)}
+
     # Try AWN first
     data = await weather_service.fetch_current_weather()
 
@@ -142,7 +148,7 @@ async def refresh_weather(user: User = Depends(require_auth), db: AsyncSession =
     if obs:
         logger.info("Weather refreshed from DWD ICON: temp={}", obs.get("temp_outdoor"))
         return {
-            "message": "Weather data from DWD ICON (no weather station configured)",
+            "message": "Weather data from DWD ICON (no current station reading)",
             "source": "dwd-icon",
             "temperature": obs.get("temp_outdoor"),
             "humidity": obs.get("humidity_outdoor"),

@@ -45,6 +45,20 @@ class Settings(BaseSettings):
     permapeople_key_id: str = Field(default="", repr=False)
     permapeople_key_secret: str = Field(default="", repr=False)
 
+    # Optional MQTT subscriber. An empty host disables the integration.
+    mqtt_host: str = ""
+    mqtt_port: int = Field(default=1883, ge=1, le=65535)
+    mqtt_tls: bool = False
+    mqtt_username: str = ""
+    mqtt_password: str = Field(default="", repr=False, exclude=True)
+    mqtt_topics: str = "isaac/#"
+    mqtt_weather_topic: str = ""
+    mqtt_weather_max_age_minutes: int = Field(default=30, ge=1)
+
+    @property
+    def mqtt_weather_enabled(self) -> bool:
+        return bool(self.mqtt_host.strip() and self.mqtt_weather_topic.strip())
+
     # Optional ntfy push notifications
     ntfy_server: str = "https://ntfy.sh"
     ntfy_topic: str = ""

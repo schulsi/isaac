@@ -18,6 +18,9 @@ apscheduler==3.11.4
 aiosmtplib==5.1.5
 email-validator==2.4.0
 
+# MQTT
+aiomqtt==2.5.1
+
 # HTTP Client (for weather API)
 httpx==0.29.0
 

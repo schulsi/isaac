@@ -403,6 +403,7 @@ The links above describe the upstream remote access setup.
 
 | Service | What It Does |
 |---------|-------------|
+| **[MQTT sensors](docs/mqtt.md)** | Monitor topics in Settings and optionally use one metric JSON topic as the weather station |
 | **[Ambient Weather](https://github.com/n0mad1k/isaac/wiki/Integrations#weather-ambient-weather-network)** | Real-time weather from your station, automatic frost/heat/wind alerts |
 | **[DWD ICON / Open-Meteo](https://open-meteo.com/en/docs/dwd-api)** | Fallback forecasts when no weather station is available |
 | **[CalDAV](https://github.com/n0mad1k/isaac/wiki/Integrations#caldav-calendar-sync)** | Bi-directional calendar sync with iPhone and Android |

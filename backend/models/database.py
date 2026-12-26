@@ -297,6 +297,10 @@ async def init_db():
         # Add missing columns to existing tables
         await conn.run_sync(_migrate_tables)
 
+    from .seed_migration import migrate_seed_names
+    async with engine.connect() as conn:
+        await conn.run_sync(migrate_seed_names)
+
     # Encrypt any existing plaintext sensitive settings
     await _migrate_sensitive_settings()
 

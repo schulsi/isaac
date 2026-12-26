@@ -16,10 +16,12 @@ class AlertSeverity(enum.Enum):
 
 
 class WeatherReading(Base):
-    """Store weather readings from Ambient Weather station"""
+    """Store weather readings from the configured station"""
     __tablename__ = "weather_readings"
 
     id = Column(Integer, primary_key=True, index=True)
+
+    source = Column(String(16), default="awn")
 
     # Timestamp
     reading_time = Column(DateTime, nullable=False, index=True)

@@ -1,3 +1,4 @@
+import MqttStatus from '../components/MqttStatus'
 import { displaySettings as metricSettings, apiSetting, celsius, metric } from '../units'
 import React, { useState, useEffect } from 'react'
 import { Settings as SettingsIcon, Save, RotateCcw, Mail, Thermometer, RefreshCw, Send, Calendar, Bell, PawPrint, Leaf, Wrench, Clock, Eye, EyeOff, Book, Users, UserPlus, Shield, Trash2, ToggleLeft, ToggleRight, Edit2, Key, X, Check, ShieldCheck, ChevronDown, ChevronRight, Plus, MapPin, Cloud, Server, HardDrive, AlertTriangle, MessageSquare, ExternalLink, Sun, Moon, Languages, UsersRound, Target, FileText, Search, Upload, Image, Bot, Download } from 'lucide-react'
@@ -1971,6 +1972,8 @@ function Settings() {
         )}
       </div>
 
+      {isAdmin && <MqttStatus />}
+
       {/* Weather API Settings (Admin Only) */}
       {isAdmin && (
         <div className="bg-surface rounded-xl p-4 sm:p-6">
@@ -1989,7 +1992,7 @@ function Settings() {
               <p className="text-sm text-muted mb-4">
                 Connect your Ambient Weather station for real-time local weather data.
                 Get API keys from <a href="https://ambientweather.net/account" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">ambientweather.net/account</a>.
-                Leave blank to use DWD ICON via Open-Meteo. Coordinates are also used for official DWD warnings.
+                A configured MQTT weather topic takes precedence. Without station readings Isaac uses DWD ICON via Open-Meteo. Coordinates are also used for official DWD warnings.
               </p>
               <div className="space-y-4">
                 {weatherApiSettings.map(key => renderSettingCard(key))}

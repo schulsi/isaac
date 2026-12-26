@@ -200,6 +200,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
 from config import settings
 from models.database import init_db
+from services.mqtt import MQTTSubscriber
 from services.scheduler import SchedulerService
 from routers import (
     plants_router,
@@ -424,11 +425,15 @@ async def lifespan(app: FastAPI):
     await scheduler.start()
     logger.info("Scheduler started")
 
-    yield
-
-    # Shutdown
-    logger.info("Shutting down...")
-    await scheduler.stop()
+    app.state.mqtt = MQTTSubscriber()
+    subscriber = asyncio.create_task(app.state.mqtt.run(), name="mqtt-subscriber")
+    try:
+        yield
+    finally:
+        logger.info("Shutting down...")
+        subscriber.cancel()
+        await asyncio.gather(subscriber, return_exceptions=True)
+        await scheduler.stop()
 
 
 # Create application - disable docs in production

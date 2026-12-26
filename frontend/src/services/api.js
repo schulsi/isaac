@@ -274,6 +274,7 @@ export const removeBedPlanting = (bedId, plantingId) => api.delete(`/garden/beds
 export const moveBedPlanting = (bedId, plantingId, data) => api.patch(`/garden/beds/${bedId}/plantings/${plantingId}/`, data)
 
 // Settings
+export const getMqttStatus = () => api.get('/settings/mqtt/status/')
 export const getSettings = () => api.get('/settings/')
 export const getSetting = (key) => api.get(`/settings/${key}/`)
 export const updateSetting = (key, value) => api.put(`/settings/${key}/`, { value })

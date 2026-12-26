@@ -15,7 +15,7 @@ class StartupTest(unittest.TestCase):
             env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]),
                        DATABASE_URL="sqlite+aiosqlite:///./data/test.db",
                        TIMEZONE="Europe/Berlin", LATITUDE="52.52", LONGITUDE="13.405",
-                       SECRET_KEY="test-only", ISAAC_SECRET_BACKEND="file")
+                       MQTT_HOST="", SECRET_KEY="test-only", ISAAC_SECRET_BACKEND="file")
             subprocess.run([sys.executable, __file__], cwd=work, env=env,
                            check=True, timeout=60)
 
@@ -39,7 +39,10 @@ def smoke_test():
     ):
         health = client.get("/health")
         assert health.status_code == 200 and health.json()["scheduler_running"]
+        app.dependency_overrides[require_auth] = lambda: User(id=2, role=UserRole.VIEWER)
+        assert client.get("/settings/mqtt/status/").status_code == 403
         app.dependency_overrides[require_auth] = lambda: User(id=1, role=UserRole.ADMIN)
+        assert client.get("/settings/mqtt/status/").json()["state"] == "disabled"
         settings = client.get("/settings/").json()["settings"]
         assert settings["timezone"]["value"] == "Europe/Berlin"
         assert settings["time_format"]["value"] == "24h"
@@ -73,9 +76,13 @@ def smoke_test():
         unchanged = client.get(seed_url).json()
         assert unchanged["name"] == "Sweet pepper" and unchanged["variety"] is None
         assert client.delete(f"/seeds/{other['id']}/").is_success
-        removed = client.patch(seed_url, json={"name": "Erdnuss"})
-        assert removed.status_code == 409 and "removed" in removed.json()["detail"]
+        assert client.patch(seed_url, json={"name": "Erdnuss"}).is_success
+        assert client.patch(seed_url, json={"name": "Erdnuss"}).is_success
+        assert client.post("/seeds/", json={"name": "Erdnuss"}).status_code == 409
         assert client.patch(seed_url, json={"name": "Sweet pepper"}).is_success
+        replacement = client.post("/seeds/", json={"name": "Erdnuss"})
+        assert replacement.is_success and replacement.json()["id"] != other["id"]
+        assert client.delete(f"/seeds/{replacement.json()['id']}/").is_success
         assert client.patch(seed_url, json={"name": None}).status_code == 422
         plan = {"seed_id": seed["id"], "count": 5, "start_date": "2021-02-01",
                 "outdoor_date": "2021-05-20", "location": "Kitchen", "channel": "off"}
