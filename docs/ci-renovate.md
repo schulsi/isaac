@@ -2,9 +2,16 @@
 
 ## GitHub Actions
 
-[CI](../.github/workflows/ci.yml) runs for pull requests, pushes to `main`
-and manual dispatches. The jobs use a read-only repository token. They do
-not publish images, deploy to the server or need a Renovate token.
+[CI](../.github/workflows/ci.yml) runs for pull requests, pushes to `main`,
+tag pushes and manual dispatches. All three checks use a read-only token.
+
+Only a Git tag push starts publication after all checks pass. The publish
+job uses `GITHUB_TOKEN` with `packages: write` to push both images to GHCR.
+For example, pushing `v1.96.3` in this repository produces
+`ghcr.io/schulsi/isaac-backend:v1.96.3` and
+`ghcr.io/schulsi/isaac-frontend:v1.96.3` (linux/amd64).
+Use a Docker-compatible tag. Invalid names fail without publishing.
+The workflow creates no additional tags or deployments.
 
 | Check | What must pass |
 | --- | --- |
