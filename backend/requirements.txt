@@ -2,7 +2,7 @@
 # Backend Dependencies
 
 # Web Framework
-fastapi==0.168.5
+fastapi==0.170.8
 uvicorn[standard]==0.58.0
 python-multipart==0.0.37
 
@@ -42,7 +42,7 @@ beautifulsoup4==4.15.0
 lxml==6.2.1
 
 # Security
-passlib[bcrypt]==1.9.6
+passlib[bcrypt]==1.10.0
 cryptography==51.0.1
 
 # PDF Parsing (budget statement import)
