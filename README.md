@@ -398,7 +398,7 @@ Manage external workers and farm hands with multi-language support.
 
 ## Quick Start
 
-For a new installation, use a Raspberry Pi or Linux server with Git, Docker and Docker Compose installed.
+The default setup pulls published images from GHCR on Linux AMD64. Install Git, Docker and Docker Compose. For Raspberry Pi or unpublished releases, follow the [local build instructions](docker/README.md#local-builds) after configuring `.env`.
 
 ```bash
 git clone https://github.com/schulsi/isaac.git
@@ -409,7 +409,7 @@ cp .env.example .env
 Replace the placeholder `SECRET_KEY` in `.env` with a random value, for example the output of `openssl rand -hex 32`. Set your timezone and coordinates, then start Isaac from the same directory.
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open `https://<server-address>` and create your admin account. The frontend uses a self-signed certificate by default. See the [Docker guide](docker/README.md) for ports, backups and updates.
@@ -457,7 +457,7 @@ PERMAPEOPLE_KEY_ID=
 PERMAPEOPLE_KEY_SECRET=
 ```
 
-From `docker/`, run `docker compose up -d --build` after installing the update.
+From `docker/`, run `docker compose up -d` after installing the update.
 For a manual installation, rebuild the frontend and restart the backend.
 Without keys you can still enter plant and seed data manually.
 

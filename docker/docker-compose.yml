@@ -1,8 +1,6 @@
 services:
   backend:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile.backend
+    image: ghcr.io/schulsi/isaac-backend:${ISAAC_VERSION:-1.96.4}
     container_name: isaac-backend
     restart: unless-stopped
     env_file: .env
@@ -22,9 +20,7 @@ services:
       - "8000"
 
   frontend:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile.frontend
+    image: ghcr.io/schulsi/isaac-frontend:${ISAAC_VERSION:-1.96.4}
     container_name: isaac-frontend
     restart: unless-stopped
     ports:

@@ -30,7 +30,7 @@ MQTT_WEATHER_MAX_AGE_MINUTES=30
   carrying credentials or personal data. Isaac subscribes at QoS 0.
 - Deploy one backend process per subscriber. Each process subscribes independently.
 
-From `docker/`, run `docker compose up -d --build` for the first update.
+From `docker/`, run `docker compose up -d` for the first update.
 After changing only the environment, run `docker compose up -d` to recreate
 the backend. For a manual installation, install the updated requirements,
 rebuild the frontend and restart the backend.

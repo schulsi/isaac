@@ -81,17 +81,24 @@ jobs:
         run: |
           printf 'SECRET_KEY=%s\nIS_DEV_INSTANCE=true\n' "$(openssl rand -hex 32)" > .env
           docker compose config --quiet
+      - name: Validate release Compose images
+        env:
+          ISAAC_VERSION: ci-test
+        run: |
+          docker compose config --format json |
+            jq -e 'all(.services | to_entries[]; (.value.build == null) and
+              (.value.image == ("ghcr.io/schulsi/isaac-" + .key + ":ci-test")))'
       - name: Build and start both services
-        run: docker compose up --build --wait --wait-timeout 180
+        run: docker compose -f docker-compose.local.yml up --build --wait --wait-timeout 180
       - name: Check React and the API through Nginx
         run: |
           curl --retry 10 --retry-connrefused --retry-delay 2 -fkSs https://127.0.0.1:8443/ -o /tmp/isaac.html
           grep -q 'id="root"' /tmp/isaac.html
           curl -fkSs https://127.0.0.1:8443/api/health | jq -e '.status == "healthy" and .scheduler_running == true and .has_encryption_errors == false'
       - if: failure()
-        run: docker compose logs --tail 100
+        run: docker compose -f docker-compose.local.yml logs --tail 100
       - if: always()
-        run: docker compose down --volumes
+        run: docker compose -f docker-compose.local.yml down --volumes
 
   publish:
     name: Publish Docker images
@@ -113,20 +120,22 @@ jobs:
             echo "Git tag is not a valid Docker tag" >&2
             exit 1
           fi
-          repository=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          repository=${GITHUB_REPOSITORY,,}
           for service in backend frontend; do
             docker build --file "docker/Dockerfile.$service" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --tag "ghcr.io/$repository-$service:$GITHUB_REF_NAME" .
           done
-      - name: Push tagged images to GHCR
+      - name: Log in to GHCR
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          repository=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          for service in backend frontend; do
-            docker push "ghcr.io/$repository-$service:$GITHUB_REF_NAME"
-          done
+      - name: Push backend image
+        shell: bash
+        run: docker push "ghcr.io/${GITHUB_REPOSITORY,,}-backend:$GITHUB_REF_NAME"
+      - name: Push frontend image
+        shell: bash
+        run: docker push "ghcr.io/${GITHUB_REPOSITORY,,}-frontend:$GITHUB_REF_NAME"

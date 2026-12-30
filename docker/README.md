@@ -11,18 +11,34 @@ cd docker
 cp .env.example .env
 # Replace SECRET_KEY in .env with the output of openssl rand -hex 32
 
-# Build and start
-docker compose up -d --build
+# Start both services from GHCR
+docker compose up -d
 
 # Open https://localhost on the host (self-signed certificate)
 # Complete the setup wizard to create your admin account
 ```
 
+Compose uses the GHCR images for Linux AMD64 by default. To select a
+different published release, set `ISAAC_VERSION` in `.env` to its exact Git
+tag. For private packages, run `docker login ghcr.io` before starting.
+
+## Local builds
+
+On a Raspberry Pi, for development, or if the selected release has not been
+published, build from the checkout instead. From `docker/`, run
+
+```bash
+docker compose -f docker-compose.local.yml up -d --build
+```
+
+Use the same `-f docker-compose.local.yml` option for subsequent local
+commands. Both configurations share the same data and log volumes.
+
 ## Germany
 
 For an existing installation, keep your current `.env` and encryption key.
 Set `TIMEZONE=Europe/Berlin`, `LATITUDE` and `LONGITUDE` in `docker/.env`
-using decimal points. Rebuild with `docker compose up -d --build` from
+using decimal points. Apply changes with `docker compose up -d` from
 this directory. In Settings, check the coordinates and timezone and choose
 24h. Saved settings override the example values. The default location is 79268 Bötzingen (48.0764, 7.7248).
 
@@ -44,6 +60,7 @@ See `.env.example` for all available options. Key settings:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
+| `ISAAC_VERSION` | No | GHCR tag for both services (default 1.96.4) |
 | `SECRET_KEY` | Yes | Encryption key for sensitive data |
 | `TIMEZONE` | No | Your timezone (default: Europe/Berlin) |
 | `LATITUDE` / `LONGITUDE` | No | Your location for weather/sunrise data |
@@ -85,17 +102,17 @@ Use a fresh Compose project with an empty data volume and the matching
 `docker/` and check your records before retiring the previous installation.
 
 ```bash
-docker compose build
+docker compose pull
 docker compose run --rm --no-deps -T backend tar -xzf - -C /app/backend/data < "$archive" && docker compose up -d
 ```
 
 ### Updating
 
 Back up first and read the [backend compatibility notes](../backend/RESTORATION.md).
-From `docker/`, run the following commands.
+If you pinned `ISAAC_VERSION`, update it in `.env` first. From `docker/`, run the following commands.
 
 ```bash
-git pull --ff-only && docker compose up -d --build
+git pull --ff-only && docker compose pull && docker compose up -d
 docker compose ps
 ```
 
