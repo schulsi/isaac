@@ -1,0 +1,23 @@
+services:
+  backend:
+    extends:
+      file: docker-compose.yml
+      service: backend
+    image: isaac-backend:local
+    pull_policy: build
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+  frontend:
+    extends:
+      file: docker-compose.yml
+      service: frontend
+    image: isaac-frontend:local
+    pull_policy: build
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend
+
+volumes:
+  isaac-data:
+  isaac-logs:
