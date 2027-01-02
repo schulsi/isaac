@@ -2,7 +2,7 @@
 # Backend Dependencies
 
 # Web Framework
-fastapi==0.170.8
+fastapi==0.170.10
 uvicorn[standard]==0.58.0
 python-multipart==0.0.37
 
@@ -35,7 +35,7 @@ astral==3.2  # Accurate sunrise/sunset/twilight calculations
 # Environment/Config
 python-dotenv==1.2.5
 pydantic==2.14.4
-pydantic-settings==2.16.4
+pydantic-settings==2.17.0
 
 # HTML Parsing (for plant data import)
 beautifulsoup4==4.15.0
